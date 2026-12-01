@@ -1,0 +1,56 @@
+--- a/src/core/draw.h
++++ b/src/core/draw.h
+@@ -404,7 +404,7 @@ private:
+     };
+     std::vector<PreparedSampler> preparedSamplers_;
+     const LinkedProgram* preparedProgram_ = nullptr;
+-    void applyDynamicState(id<MTLRenderCommandEncoder> encoder, const RenderTargetDesc& target);
++    void applyDynamicState(id<MTLRenderCommandEncoder> encoder, const RenderTargetDesc& target, LinkedProgram& program);
+ 
+     Context& ctx_;
+     TransientAllocator transient_;
+@@ -476,6 +476,7 @@ private:
+     struct EncoderState {
+         uint64_t pass = 0, calls = 0;
+         MTLViewport viewports[16];  // ContextState::kMaxViewports
++        bool viewportArray = false; // all of `viewports` are set, or only the first
+         MTLScissorRect scissors[16];
+         MTLCullMode cull;
+         MTLWinding winding;
+--- a/src/core/draw.mm
++++ b/src/core/draw.mm
+@@ -1774,7 +1774,7 @@ VertexFetch vertexFetch(const shader::StageOutput::VertexInput& input, const Ver
+     }
+ }
+ 
+-void DrawState::applyDynamicState(id<MTLRenderCommandEncoder> encoder, const RenderTargetDesc& target) {
++void DrawState::applyDynamicState(id<MTLRenderCommandEncoder> encoder, const RenderTargetDesc& target, LinkedProgram& program) {
+     const ContextState& st = ctx_.state;
+     // Every viewport of GL 4.1's array: shaders select one with gl_ViewportIndex.
+     MTLViewport viewports[ContextState::kMaxViewports];
+@@ -1790,8 +1790,14 @@ VertexFetch vertexFetch(const shader::StageOutput::VertexInput& input, const Ver
+     // (encoderStateValid_, bindDrawState).
+     EncoderState& e = encoderState_;
+     const bool all = !encoderStateValid_;
+-    if (all || std::memcmp(e.viewports, viewports, sizeof(viewports)) != 0) {
+-        [encoder setViewports:viewports count:ContextState::kMaxViewports];
++    // Radeon drivers can clip whole passes to a few pixels after setViewports
++    // with the full array. Set it only for shaders which select a viewport.
++    static const bool appleGpu = [Device::get().mtl() supportsFamily:MTLGPUFamilyApple1];
++    const bool array = appleGpu || program.writesViewportIndex();
++    if (all || e.viewportArray != array || std::memcmp(e.viewports, viewports, sizeof(viewports)) != 0) {
++        if (array) [encoder setViewports:viewports count:ContextState::kMaxViewports];
++        else [encoder setViewport:viewports[0]];
++        e.viewportArray = array;
+         std::memcpy(e.viewports, viewports, sizeof(viewports));
+     }
+     // Cull / winding (the vertex stage flips Y, so GL's CCW is Metal's CW).
+@@ -2654,7 +2660,7 @@ void appendMetalList(GLenum mode, const std::vector<uint32_t>& v, bool rotate, s
+         [encoder setDepthStencilState:depthStencil];
+         encoderState_.depthStencil = depthStencil;
+     }
+-    applyDynamicState(encoder, target);
++    applyDynamicState(encoder, target, program);
+     if (!encoderStateValid_ || std::memcmp(encoderState_.scissors, lastScissors_, sizeof(lastScissors_)) != 0) {
+         [encoder setScissorRects:lastScissors_ count:ContextState::kMaxViewports];
+         std::memcpy(encoderState_.scissors, lastScissors_, sizeof(lastScissors_));
