@@ -113,6 +113,30 @@ container_processes() {
   python3 "$script_dir/tools/container-processes.py" "$WINEPREFIX" "$root"
 }
 
+# True when every process left in the container is Wine's own or a SolidWorks background service.
+# An updater, an installer or a program the user opened (regedit, ...) makes this false.
+only_platform_leftovers() {
+  local pids command found=0
+  pids=$(container_processes)
+  [[ -n "$pids" ]] || return 1
+  # Wine shows a Windows command line; keep the program's name.
+  while read -r command; do
+    command="${${command:l}%%.exe*}"
+    command="${command##*[\\/]}"
+    case "$command" in
+      services|winedevice|svchost|plugplay|rpcss|explorer|conhost|start|winedbg|wineserver*) ;;
+      # A force quit can leave the program that started CAD blocked.
+      catstart) ;;
+      3dexperiencelauncher|3dexperiencelaunchersystray|swvisualize.queue.server|viewserverv6) ;;
+      sldworks_fs|sldprocmon|sldsurfacing|swcefsubproc|fnplicensingservice|fnplicensingservice64) ;;
+      microsoftedgeupdate|msedgewebview2) ;;
+      *) return 1 ;;
+    esac
+    found=1
+  done < <(ps -o args= -p "${(j:,:)${(f)pids}}" 2>/dev/null)
+  [[ "$found" == 1 ]]
+}
+
 # SolidWorks leaves its platform behind when it exits: the launcher service, ViewServerV6 and
 # the Visualize queue server keep running against a session that no longer exists, and the next
 # start then finds the launcher "already running" while nothing answers it. Wait for them to
@@ -127,6 +151,12 @@ stop_container() {
       [[ -f "$SW_SIGNIN_SESSION/stopped" ]] && break
       sleep .1
     done
+  fi
+  # The platform's own services never leave by themselves once CAD is gone (after a force quit
+  # they ran until stopped), so don't wait for them. Anything else gets time to finish.
+  if only_platform_leftovers; then
+    print -r -- "SolidWorks exited; stopping its background services in $WINEPREFIX" >> "$LOG_DIR/solidworks-run.log"
+    wineserver -k > /dev/null 2>&1
   fi
   wineserver -w > /dev/null 2>&1 &
   local waiter=$!
@@ -176,31 +206,43 @@ cad_running_in_prefix() {
 # the hotfix through the 3DEXPERIENCE Launcher, which runs setup_noUAC.exe; the updater can exit
 # before it finishes. setup_noUAC.exe stays until the install is done, so msiexec.exe is not
 # watched: Wine's msiexec /V service never exits on its own and would hold teardown forever.
-session_running_in_prefix() {
-  cad_running_in_prefix ||
-    exe_running_in_prefix 'swxdesktopupdate[.]exe' swxdesktopupdate.exe ||
+updater_running_in_prefix() {
+  exe_running_in_prefix 'swxdesktopupdate[.]exe' swxdesktopupdate.exe ||
     exe_running_in_prefix 'setup_nouac[.]exe' setup_nouac.exe
 }
 
 # Wait until the session has really ended. The updater hands its download to the Launcher service
 # before setup_noUAC.exe appears, so one empty poll is not enough: require SW_SESSION_GRACE seconds
-# with nothing running. CAD may run for days, but an update alone that outlives SW_UPDATE_TIMEOUT
-# has hung (its page once stalled in a GPU crash loop); stop waiting so the launch lock is freed.
+# with nothing running. Once CAD has run with no updater, SW_CAD_EXIT_GRACE is enough: that is the
+# user quitting or force-quitting. CAD may run for days, but an update alone that outlives
+# SW_UPDATE_TIMEOUT has hung (its page once stalled in a GPU crash loop); stop waiting so the
+# launch lock is freed.
+# The Mac app relaunches after a click on its icon while "closing" exists (see MacLauncher.swift).
 wait_for_session_end() {
-  local quiet=0 started=$SECONDS
-  while (( quiet < ${SW_SESSION_GRACE:-10} )); do
+  local quiet=0 started=$SECONDS cad_seen="${1:-0}" updater_seen=0 grace updating pause
+  while true; do
+    updating=0 pause=1
+    if updater_running_in_prefix; then updating=1 updater_seen=1 quiet=0; fi
     if cad_running_in_prefix; then
-      quiet=0 started=$SECONDS
-    elif session_running_in_prefix; then
-      quiet=0
-      if (( SECONDS - started > ${SW_UPDATE_TIMEOUT:-7200} )); then
-        print -r -- "The 3DEXPERIENCE update has not finished after ${SW_UPDATE_TIMEOUT:-7200}s; stopping Wine" >> "$LOG_DIR/solidworks-run.log"
-        return
-      fi
+      cad_seen=1 quiet=0 started=$SECONDS pause=2
+      [[ -z "${SW_LAUNCHER_CLOSING:-}" ]] || rm -f -- "$SW_LAUNCHER_CLOSING"
     else
-      (( quiet += 2 ))
+      if [[ "$cad_seen" == 1 && -n "${SW_LAUNCHER_CLOSING:-}" ]]; then
+        : > "$SW_LAUNCHER_CLOSING"
+      fi
+      if [[ "$updating" == 1 ]]; then
+        if (( SECONDS - started > ${SW_UPDATE_TIMEOUT:-7200} )); then
+          print -r -- "The 3DEXPERIENCE update has not finished after ${SW_UPDATE_TIMEOUT:-7200}s; stopping Wine" >> "$LOG_DIR/solidworks-run.log"
+          return
+        fi
+      else
+        (( quiet += 1 ))
+      fi
     fi
-    sleep 2
+    grace="${SW_SESSION_GRACE:-10}"
+    if [[ "$cad_seen" == 1 && "$updater_seen" == 0 ]]; then grace="${SW_CAD_EXIT_GRACE:-3}"; fi
+    (( quiet < grace )) || return 0
+    sleep $pause
   done
 }
 
@@ -217,7 +259,7 @@ wait_for_session_end() {
     sleep 1
   done
   if [[ "$seen" == 1 ]]; then
-    wait_for_session_end
+    wait_for_session_end 1
     if mkdir "$TEARDOWN_MARKER" 2>/dev/null; then
       stop_container
     fi

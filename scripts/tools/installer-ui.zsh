@@ -8,7 +8,8 @@
 SW_MAKERS_URL="${SW_MAKERS_URL:-https://www.solidworks.com/maker-cloud}"
 installer_title='SolidWorks Maker'
 installer_ui_dir="${${(%):-%x}:A:h}"
-installer_window_app="${SW_TOOLS:-$ROOT/tools}/SOLIDWORKS Maker Installer.app"
+# Spotlight skips .noindex folders, so the window isn't listed as another SolidWorks app.
+installer_window_app="${SW_TOOLS:-$ROOT/tools}/installer.noindex/SOLIDWORKS Maker Installer.app"
 case "${SW_INSTALLER_UI:-auto}" in
   terminal|dialogs|app|window) installer_ui="$SW_INSTALLER_UI" ;;
   *)
@@ -26,6 +27,11 @@ installer_gui=0
 installer_open_window() {
   local src="$installer_ui_dir/InstallerApp.swift" app="$installer_window_app"
   local bin="$app/Contents/MacOS/SOLIDWORKS Maker Installer" log="$ROOT/logs/installer-window-build.log"
+  # Earlier releases built it one folder up, where Spotlight found it.
+  if [[ -d "${app:h:h}/${app:t}" && ! -e "$app" ]]; then
+    mkdir -p "${app:h}"
+    mv -- "${app:h:h}/${app:t}" "$app"
+  fi
   if [[ ! -x "$bin" || "$src" -nt "$bin" ]]; then
     if ! xcrun --find swiftc >/dev/null 2>&1; then
       xcode-select --install 2>/dev/null || true

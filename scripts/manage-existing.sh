@@ -35,7 +35,7 @@ if [[ "$choice" == update-wine ]]; then
 fi
 installer_stage finish 'update complete'
 if [[ "$installer_ui" == app ]]; then
-  installer_emit finished 'Update complete. Your SOLIDWORKS installation, settings and CAD files were kept. Open SolidWorks (Wine) from Applications.'
+  installer_emit finished 'Update complete. Your SOLIDWORKS installation, settings and CAD files were kept. Open SolidWorks from Applications.'
 else
-  installer_message 'Update complete. Open SolidWorks (Wine) from Applications.' 'Close'
+  installer_message 'Update complete. Open SolidWorks from Applications.' 'Close'
 fi

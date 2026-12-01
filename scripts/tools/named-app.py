@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Show SOLIDWORKS under its own name and icon in the Dock and Activity Monitor.
+
+Usage: named-app.py install WINE_APP PREFIX | named-app.py restore WINE_APP
+
+macOS names an unbundled program after its file, so every Wine program is "wine". Wine starts
+programs through lib/wine/x86_64-unix/wine; a small stub there sends sldworks.exe to a copy of
+Wine's loader inside SolidWorks.app, and everything else to the original (wine.stock). Stop Wine
+first. Paths inside the bundle are relative, so the image can mount elsewhere.
+"""
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+MARKER = b'solidworks-wine named loader'
+MACH_O = (b'\xcf\xfa\xed\xfe', b'\xca\xfe\xba\xbe')
+TOOLS = Path(__file__).resolve().parent
+NAME = 'SolidWorks'
+# Spotlight skips .noindex folders: only the launcher in Applications should be listed.
+FOLDER = 'named-app.noindex'
+
+
+def icon(prefix, destination):
+    """Use the icon from the installed program. It is the vendor's, so it isn't shipped here."""
+    program = next(prefix.glob('drive_c/Program Files/Dassault Systemes/*/SOLIDWORKS/sldworks.exe'), None)
+    if program is None:
+        return False
+    with tempfile.TemporaryDirectory(prefix='sw-icon-') as work:
+        result = subprocess.run([sys.executable, str(TOOLS / 'exe-icon.py'), str(program), f'{work}/icon'],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        if result.returncode:
+            return False
+        png = f'{work}/square.png'
+        # A 256-pixel image is one of the sizes sips accepts for an icon file.
+        for command in (['sips', '-s', 'format', 'png', '-z', '256', '256', result.stdout.strip(), '--out', png],
+                        ['sips', '-s', 'format', 'icns', png, '--out', str(destination)]):
+            if subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+                return False
+    return destination.is_file()
+
+
+def build(app, unix, stock, prefix):
+    contents = app / 'Contents'
+    (contents / 'MacOS').mkdir(parents=True)
+    (contents / 'Resources').mkdir()
+    shutil.copy2(stock, contents / 'MacOS' / NAME)
+    # Wine's loader opens the ntdll.so beside it, then finds the rest from where that really is.
+    (contents / 'MacOS/ntdll.so').symlink_to('../../../../ntdll.so')
+    info = {'CFBundleIdentifier': 'local.solidworks-wine.app', 'CFBundleName': NAME,
+            'CFBundleDisplayName': NAME, 'CFBundleExecutable': NAME, 'CFBundlePackageType': 'APPL',
+            'CFBundleVersion': '1', 'NSPrincipalClass': 'WineApplication',
+            'LSMinimumSystemVersion': '10.15'}
+    # A bundle without an icon shows as a blank tile.
+    if icon(prefix, contents / 'Resources/AppIcon.icns'):
+        info['CFBundleIconFile'] = 'AppIcon.icns'
+    with (contents / 'Info.plist').open('wb') as out:
+        plistlib.dump(info, out)
+    # A bundle changes where the Vulkan loader looks for its driver.
+    if (unix / '../../libMoltenVK.dylib').is_file():
+        icd = contents / 'Resources/vulkan/icd.d'
+        icd.mkdir(parents=True)
+        (icd / 'MoltenVK_icd.json').write_text(json.dumps({'file_format_version': '1.0.0', 'ICD': {
+            'library_path': os.path.relpath(unix / '../../libMoltenVK.dylib', unix / FOLDER / f'{NAME}.app/Contents/Resources/vulkan/icd.d'),
+            'api_version': '1.4.0', 'is_portability_driver': True}}) + '\n')
+    subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(app)], check=True,
+                   stderr=subprocess.DEVNULL)
+
+
+def install(wine_app, prefix):
+    unix = wine_app.resolve() / 'Contents/Resources/wine/lib/wine/x86_64-unix'
+    loader, stock, app = unix / 'wine', unix / 'wine.stock', unix / FOLDER / f'{NAME}.app'
+    if not loader.is_file() or not (unix / 'ntdll.so').is_file():
+        sys.exit(f'Expected Wine in {unix}')
+    current = loader.read_bytes()
+    if MARKER not in current:
+        if current[:4] not in MACH_O:
+            sys.exit(f'Unrecognized Wine loader: {loader}')
+        # Wine's own loader, possibly newer than the one saved earlier.
+        shutil.copy2(loader, unix / 'wine.stock.new')
+        (unix / 'wine.stock.new').replace(stock)
+    elif not stock.is_file() or MARKER in stock.read_bytes():
+        sys.exit(f'The original Wine loader is missing: {stock}')
+    staging = Path(tempfile.mkdtemp(prefix='.named-app-', suffix='.noindex', dir=unix))
+    try:
+        built = staging / app.name
+        build(built, unix, stock, prefix)
+        stub = staging / 'wine'
+        subprocess.run(['/usr/bin/xcrun', 'clang', '-arch', 'x86_64', '-mmacosx-version-min=10.15', '-O2', '-Wall',
+                        '-o', str(stub), str(TOOLS / 'wine-loader-stub.c')], check=True)
+        subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(stub)], check=True,
+                       stderr=subprocess.DEVNULL)
+        app.parent.mkdir(exist_ok=True)
+        if app.exists():
+            app.rename(staging / 'previous.app')
+        built.rename(app)
+        stub.replace(loader)
+    finally:
+        shutil.rmtree(staging)
+    print(f'SolidWorks has its own name in the Dock: {app}')
+
+
+def restore(wine_app):
+    unix = wine_app.resolve() / 'Contents/Resources/wine/lib/wine/x86_64-unix'
+    if MARKER not in (unix / 'wine').read_bytes():
+        sys.exit('The Wine loader is already the original.')
+    shutil.copy2(unix / 'wine.stock', unix / 'wine.new')
+    (unix / 'wine.new').replace(unix / 'wine')
+    shutil.rmtree(unix / FOLDER, ignore_errors=True)
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 4 and sys.argv[1] == 'install':
+        install(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) == 3 and sys.argv[1] == 'restore':
+        restore(Path(sys.argv[2]))
+    else:
+        sys.exit(__doc__)

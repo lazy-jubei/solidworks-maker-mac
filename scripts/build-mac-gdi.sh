@@ -99,9 +99,9 @@ grep -q repaint_solidworks_active_view "$SRC/dlls/win32u/window.c" \
   || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/win32u-solidworks-mdi-repaint.patch"
 grep -q 'Only that loop should release its capture' "$SRC/dlls/win32u/menu.c" \
   || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/win32u-preserve-sizing-capture.patch"
-# Apply or remove the optional embedded login changes on the existing build tree.
+# Apply the embedded sign-in changes, or remove them (SW_EMBEDDED_SIGNIN=0) from an existing build tree.
 embedded_patch="$ROOT/scripts/patches/winemac-embedded-signin.patch"
-embedded=${SW_EMBEDDED_SIGNIN:-0}
+embedded=${SW_EMBEDDED_SIGNIN:-1}
 if [[ "$embedded" == 1 ]]; then
   grep -Fq SW_MAC_EMBEDDED_SIGNIN "$SRC/dlls/win32u/dce.c" ||
     git -C "$SRC" apply "$embedded_patch"

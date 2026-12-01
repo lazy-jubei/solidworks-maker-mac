@@ -159,16 +159,16 @@ if [[ -f "$shortcut" ]]; then
       fi
       installer_stage finish 'update complete'
       if [[ "$installer_ui" == app ]]; then
-        installer_emit finished 'Update complete. Your SOLIDWORKS installation, settings and CAD files were kept. Open SolidWorks (Wine) from Applications.'
+        installer_emit finished 'Update complete. Your SOLIDWORKS installation, settings and CAD files were kept. Open SolidWorks from Applications.'
       else
-        installer_message 'Update complete. Open SolidWorks (Wine) from Applications.' 'Close'
+        installer_message 'Update complete. Open SolidWorks from Applications.' 'Close'
       fi
       exit 0
     fi
   fi
   installer_message "SolidWorks is already installed. Reinstalling deletes it, along with any files saved inside it, and installs everything again.
 
-Quit SolidWorks first. To just open SolidWorks, quit this installer and open SolidWorks (Wine) from Applications." 'Delete and Reinstall' 'Reinstall SolidWorks?'
+Quit SolidWorks first. To just open it, quit this installer and open SolidWorks from Applications." 'Delete and Reinstall' 'Reinstall SolidWorks?'
 else
   installer_message "$welcome" 'Start' 'Welcome'
 fi
@@ -239,6 +239,7 @@ wineserver -w
 installer_stage components 'finishing graphics support'
 "$ROOT/scripts/install-dxmt.sh"
 "$ROOT/scripts/install-intel-renderer.sh"
+"$ROOT/scripts/install-named-app.sh"
 installer_stage finish 'creating the Mac app'
 python3 "$ROOT/scripts/tools/configure-shortcut.py" "$shortcut" "$SW_CONFIG_FILE"
 "$ROOT/scripts/09-mac-launcher.sh"
@@ -248,12 +249,12 @@ if [[ "$installer_ui" == app ]]; then
   "$ROOT/scripts/10-fresh-signin.sh" < /dev/null > "$ROOT/logs/first-launch.log" 2>&1 &!
   installer_emit finished 'SolidWorks is opening. Sign in to your SolidWorks Maker account in its window. This can take a minute.
 
-Next time, open SolidWorks (Wine) from Applications.'
+Next time, open SolidWorks from Applications.'
   exit 0
 fi
 installer_message 'Setup is done. SolidWorks opens next: sign in to your SolidWorks Maker account in its window.
 
-Next time, open SolidWorks (Wine) from Applications.' 'Open SolidWorks'
-print 'Setup is done. Next time, open SolidWorks (Wine) from Applications.'
+Next time, open SolidWorks from Applications.' 'Open SolidWorks'
+print 'Setup is done. Next time, open SolidWorks from Applications.'
 installer_stage finish 'opening SolidWorks'
 "$ROOT/scripts/10-fresh-signin.sh"

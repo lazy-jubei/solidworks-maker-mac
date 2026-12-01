@@ -7,82 +7,51 @@ Supports both Apple Silicon and Intel Macs.
 
 ## Install
 
-Paste this into the Terminal:
+Paste this into Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/lazy-jubei/solidworks-maker-mac/main/install.sh -o /tmp/solidworks-maker-install.sh && zsh /tmp/solidworks-maker-install.sh
 ```
-Sign in to your SolidWorks Maker account in the bundled Chrome window and download the
-3DEXPERIENCE Launcher at the start.
 
-After the setup, you can open **SolidWorks (Wine)** in your Applications.
+Sign in to your SolidWorks Maker account in the Chrome window that opens and download the
+3DEXPERIENCE Launcher. When setup finishes, open **SolidWorks** from Applications.
 
 ![The SolidWorks Maker installer window](assets/installer.png)
 
 ## Update
 
-Run the same [install command](#install) again. When the installer detects your
-existing setup, click **Update**. Your SOLIDWORKS installation, settings and CAD
-files are preserved.
+Run the [install command](#install) again and click **Update**. Your SOLIDWORKS installation,
+settings and CAD files are kept.
 
-To include Wine patches and browser graphics in the update, quit SOLIDWORKS and
-Wine, then select **Also update Wine patches and browser graphics** in the
-installer window before clicking **Update**.
+To update Wine and graphics too, quit SOLIDWORKS first and select **Also update Wine patches
+and browser graphics**.
 
 ## Details
 
-The installer downloads the project, installs prerequisites, and builds a patched
-Wine environment. A separate Chrome browser identifies itself as Windows so the
-Makers dashboard offers the installer, without changing your usual browser.
-You sign in and download SOLIDWORKS directly from Dassault Systèmes. The script
-then reads your installed shortcut’s settings and creates the Mac app shortcut.
+The installer builds a patched Wine 11.16, then opens the Makers dashboard in a separate Chrome
+so you can download SOLIDWORKS from Dassault Systèmes. It uses Apple's Command Line Tools and
+MacPorts, and asks for an administrator password if MacPorts isn't installed yet.
 
-Wine 11.16 is patched to support the installer’s ZIP extraction and MSI feature
-selection. bison and cabextract come from MacPorts, on Intel and Apple Silicon Macs;
-the installer installs MacPorts from its notarized package if it isn't there, which
-needs an administrator password once. Python and the compilers come from Apple's
-Command Line Tools. On Apple Silicon, it also enables a Rosetta mode-switch workaround. On
-every Mac, SolidWorks is told it runs as x64 on an ARM64 host, because its license loader
-crashes under Wine on the native x64 path, Intel Macs included. A targeted mouse-capture fix
-lets the feature editor’s OK/Cancel buttons receive clicks correctly. Browser graphics
-libraries are scoped to the embedded browsers to support startup and reduce idle CPU use.
+If you force-quit SOLIDWORKS, its background processes are closed too, and you can open it
+again right away.
 
-### Experimental embedded sign-in
+### Graphics
 
-On a test installation, add `export SW_EMBEDDED_SIGNIN=1` to `config.local.zsh` and use
-the installer window to update Wine patches and browser graphics. This keeps the
-3DEXPERIENCE sign-in browser inside the vendor dialog. The window fixture and SolidWorks
-startup have been tested on Intel. Fresh sign-in and Apple Silicon verification are pending.
-To return to the current sign-in workaround, remove the setting and use the same Wine
-update option.
+On macOS 15 or newer, Enhanced Graphics is on by default with Apple Silicon or an AMD Radeon
+(Intel), drawn through Metal by WineMetalGL. Tested on an M4 and an RX 6900 XT. Other Macs use
+Wine's OpenGL.
 
-### Enhanced Graphics
+### Options
 
-On macOS 15 or newer, the installer uses WineMetalGL by default on Apple Silicon Macs and
-on Intel Macs with an AMD Radeon default Metal device. It enables Enhanced Graphics
-Performance the first time it installs that renderer. The 3DEXPERIENCE launcher, browser
-and SolidWorks process monitor continue to use Wine's standard OpenGL. The installer
-keeps later changes you make to the Enhanced Graphics checkbox.
+Set these in `config.local.zsh`:
 
-On Apple Silicon the renderer is built for x86_64 and runs under Rosetta, like the rest of
-Wine. It has been tested on an M4 and on an Intel Mac with an RX 6900 XT.
+| Setting | Effect |
+|---|---|
+| `export SW_EMBEDDED_SIGNIN=0` | Open sign-in in its own window instead of inside the 3DEXPERIENCE dialog |
+| `export SW_INTEL_ENHANCED_GRAPHICS=0` | Use Wine's standard OpenGL renderer |
+| `export WINE_GL_BATCH=0` | Turn off batched OpenGL calls, if something draws wrong |
+| `export SW_MAC_RESIZE_GRAVITY=0` | Stretch the previous frame while resizing a window |
 
-To switch back to Wine's standard renderer, set `SW_INTEL_ENHANCED_GRAPHICS=0`
-in `config.local.zsh` and choose the Wine update in the existing installer window.
-
-### Graphics performance
-
-SolidWorks draws its 3D view with legacy OpenGL, one call per vertex. Under Wine on macOS
-each call crossed into the Mac side with two system calls, which took over half of every
-frame. A patched `opengl32` records simple calls and replays them in one crossing, with
-identical output. The 3D view is drawn directly by the GPU and clipped so the FeatureManager,
-task pane and toolbars stay visible; window images skip a color conversion. On an Intel Mac
-with an RX 6900 XT, rotating a large mold assembly went from about 2.5 to about 15 redraws a
-second, and a simple part from about 24 to about 70. `WINE_GL_BATCH=0` and `SW_OPENGL_GDI=1`
-switch back to the older paths if something draws wrong. While a window is being resized the strip
-the app has not painted yet shows in the window colour, as it does on Windows;
-`SW_MAC_RESIZE_GRAVITY=0` restores the older behaviour of stretching the previous frame into it.
-With more than one display, windows can
-be dragged onto any of them, and menus and dialogs open on the display SolidWorks is on.
+The first two need a Wine update to take effect. [More options](config.example.zsh).
 
 Licensed under [LGPL-2.1-or-later](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.md).

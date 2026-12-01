@@ -62,7 +62,7 @@ enum Step: Int, CaseIterable, Identifiable {
         case .solidworks:
             return "Follow the SolidWorks installer in its own window."
         case .finish:
-            return "Adding SolidWorks (Wine) to Applications, then opening SolidWorks so you can sign in."
+            return "Adding SolidWorks to Applications, then opening SolidWorks so you can sign in."
         }
     }
 }

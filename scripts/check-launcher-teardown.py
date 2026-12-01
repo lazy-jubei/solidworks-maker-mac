@@ -44,6 +44,9 @@ if [[ "$1" == -nP && "$TEST_CASE" == identity ]]; then
 fi
 if [[ "$1" == -nP ]]; then
     touch "$TEST_ROOT/scanned"
+    if [[ -n "$TEST_LEFTOVERS" && ! -f "$TEST_ROOT/stopped" ]]; then
+        printf 'p901\x00\nn%s\x00\nn%s\x00\n' "$TEST_ROOT/drive_c" "$TEST_ROOT/Contents/Resources/wine/lib/ntdll.so"
+    fi
     exit
 fi
 [[ "$1" == -a ]] || exit 1
@@ -53,6 +56,11 @@ else
     print -r -- "n$TEST_ROOT/another prefix/drive_c/Program Files/SLDWORKS.exe"
     touch "$TEST_ROOT/checked-foreign"
 fi
+''')
+    (root / 'Contents/Resources/wine').mkdir(parents=True)
+    (root / 'ps').write_text('''#!/bin/zsh
+print -rl -- 'C:\\windows\\system32\\svchost.exe -k netsvcs' \\
+  '/Volumes/Wine Staging.app/Contents/Resources/wine/bin/wineserver' "${(@f)TEST_LEFTOVERS}"
 ''')
     (root / 'curl').write_text('#!/bin/zsh\nexit 0\n')
     # Stands in for the macOS permission notice; it must be dismissed once wineboot finishes.
@@ -121,7 +129,7 @@ case "$1" in
         ;;
 esac
 ''')
-    for name in ['pgrep', 'curl', 'lsof', 'wine', 'wineserver', 'osascript']:
+    for name in ['pgrep', 'curl', 'lsof', 'wine', 'wineserver', 'osascript', 'ps']:
         (root / name).chmod(0o755)
     env = dict(os.environ, TEST_ROOT=str(root), SW_TENANT='fixture',
                SW_SHUTDOWN_GRACE='3', SW_SESSION_GRACE='2',
@@ -131,10 +139,16 @@ esac
                             env=dict(env, TEST_CASE='identity', PATH=f"{root}{os.pathsep}{env['PATH']}"),
                             capture_output=True, text=True, check=True)
     assert result.stdout.splitlines() == ['771', '775'], result.stdout
-    for test_case in ['watchdog', 'launcher', 'detached']:
-        session = root / test_case
+    # What is left after CAD exits: only its background services, or also something to wait for.
+    service = r'C:\Program Files\Dassault Systemes\Visualize\SWVisualize.Queue.Server.exe'
+    cases = [('watchdog', '', ['wait', 'stop']), ('launcher', '', ['wait', 'stop']), ('detached', '', ['wait', 'stop']),
+             ('detached', service, ['stop', 'wait']),
+             ('detached', service + '\n' + r'C:\windows\regedit.exe', ['wait', 'stop'])]
+    for number, (test_case, leftovers, expected_calls) in enumerate(cases):
+        session = root / f'{number}-{test_case}'
         session.mkdir()
-        case_env = dict(env, TEST_CASE=test_case, SW_SIGNIN_SESSION=str(session))
+        case_env = dict(env, TEST_CASE=test_case, SW_SIGNIN_SESSION=str(session),
+                        TEST_LEFTOVERS=leftovers, SW_LAUNCHER_CLOSING=str(session / 'closing'))
         with subprocess.Popen(['/bin/zsh', '-c', '''
 for _ in {1..200}; do
     if [[ -f "$SW_SIGNIN_SESSION/stop" ]]; then
@@ -156,12 +170,16 @@ exit 1
                         time.sleep(1)
                         assert result.poll() is None and not (session / 'stop').exists()
                         assert not (root / 'waiter').exists()
+                        # CAD is still running, so a click on the app must not start another.
+                        assert not (session / 'closing').exists()
                         (root / 'release-cad').touch()
                     assert result.wait(timeout=16) == (0 if test_case == 'detached' else 37)
                 finally:
                     if result.poll() is None:
                         result.kill()
             assert monitor.wait(timeout=2) == 0
+        if test_case == 'detached':
+            assert (session / 'closing').exists()
         assert not list((root / 'logs').glob('.container-teardown.*'))
         assert (root / 'scanned').exists()
         # Only the stalled wineboot shows the notice, and finishing wineboot dismisses it.
@@ -171,9 +189,10 @@ exit 1
                 break
             time.sleep(.05)
         assert (root / 'notice-dismissed').exists() == (test_case == 'launcher'), test_case
-        assert (root / 'calls').read_text().splitlines() == ['wait', 'stop'], (
+        assert (root / 'calls').read_text().splitlines() == expected_calls, (
             test_case, (root / 'calls').read_text())
         for name in ['calls', 'waiter', 'stopped', 'checked-foreign', 'release-foreign', 'scanned',
-                     'notice', 'notice-dismissed']:
-            (root / name).unlink(missing_ok=True)
+                     'notice', 'notice-dismissed', 'seen', 'release-cad', 'catstart-returned']:
+            path = root / name
+            path.rmdir() if path.is_dir() else path.unlink(missing_ok=True)
     print('A stalled wineboot showed and then dismissed the permission notice. The watchdog, launcher failure and detached CAD exit paths each stopped the monitor before draining the correct prefix through native wineserver.')

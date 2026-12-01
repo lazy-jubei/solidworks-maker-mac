@@ -15,19 +15,48 @@ let noticeDirectory = FileManager.default.temporaryDirectory
 try? FileManager.default.createDirectory(at: noticeDirectory, withIntermediateDirectories: true)
 let noticeFile = noticeDirectory.appendingPathComponent("notice")
 
+// run-solidworks.sh keeps this file while SolidWorks has gone but its services are still closing.
+let closingFile = noticeDirectory.appendingPathComponent("closing")
+
 // Keep the native app alive so macOS can attribute the script's file access to it.
-let launcher = Process()
-launcher.executableURL = URL(fileURLWithPath: "/bin/zsh")
-launcher.arguments = [script.path] + Array(CommandLine.arguments.dropFirst())
-var environment = ProcessInfo.processInfo.environment
-environment["SW_LAUNCHER_NOTICE"] = noticeFile.path
-launcher.environment = environment
-launcher.terminationHandler = { process in
-    DispatchQueue.main.async {
-        try? FileManager.default.removeItem(at: noticeDirectory)
-        exit(process.terminationStatus)
+func startLauncher() throws {
+    let launcher = Process()
+    launcher.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    launcher.arguments = [script.path] + Array(CommandLine.arguments.dropFirst())
+    var environment = ProcessInfo.processInfo.environment
+    environment["SW_LAUNCHER_NOTICE"] = noticeFile.path
+    environment["SW_LAUNCHER_CLOSING"] = closingFile.path
+    launcher.environment = environment
+    launcher.terminationHandler = { process in
+        DispatchQueue.main.async {
+            try? FileManager.default.removeItem(at: closingFile)
+            if opener.reopen {
+                opener.reopen = false
+                do {
+                    try startLauncher()
+                    return
+                } catch {
+                    fputs("Could not start SolidWorks again: \(error)\n", stderr)
+                }
+            }
+            try? FileManager.default.removeItem(at: noticeDirectory)
+            exit(process.terminationStatus)
+        }
+    }
+    try launcher.run()
+}
+
+// This app stays registered until cleanup ends, so opening it again only sends it this request.
+// Start SolidWorks once the old session (for example, a force-quit one) has been cleared.
+final class Opener: NSObject, NSApplicationDelegate {
+    var reopen = false
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if FileManager.default.fileExists(atPath: closingFile.path) { reopen = true }
+        return false
     }
 }
+let opener = Opener()
 
 final class Notice: NSObject {
     private var alert: NSAlert?
@@ -62,9 +91,10 @@ final class Notice: NSObject {
 let app = NSApplication.shared
 // No Dock icon of its own: SolidWorks keeps the only one.
 app.setActivationPolicy(.accessory)
+app.delegate = opener
 let notice = Notice()
 do {
-    try launcher.run()
+    try startLauncher()
 } catch {
     fputs("Could not start the SolidWorks launcher: \(error)\n", stderr)
     exit(EXIT_FAILURE)

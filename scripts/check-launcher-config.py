@@ -33,12 +33,32 @@ with TemporaryDirectory(prefix='sw-launcher-config-') as temporary:
         'SW_VOL':main_volume,'SW_PREFIX':main_prefix,'SW_IMAGE':main_image,
         'SW_TENANT':'test-tenant'}.items())+'\n')
     base_config=config.read_text()
+    # An earlier release's app is replaced; an unrelated app with that name is left alone.
+    old_app=temporary/'home/Applications/SolidWorks (Wine).app'
+    (old_app/'Contents').mkdir(parents=True)
+    import plistlib
+    (old_app/'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier':'local.solidworks-wine.launcher'}))
+    other=temporary/'home/Applications/SolidWorks Fresh (Wine).app'
+    (other/'Contents').mkdir(parents=True)
+    (other/'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier':'example.other'}))
     apps={}
     for mode in ('','--test'):
         with patch('pathlib.Path.home',return_value=temporary/'home'),patch.object(sys,'argv',['builder',mode,str(scripts)]),contextlib.redirect_stdout(io.StringIO()) as output:
             exec(compile(code,str(builder),'exec'),{'__name__':'__main__'})
         app=Path(output.getvalue().strip());apps[mode]=app
         subprocess.run(['zsh','-n',str(app/'Contents/Resources/launch.sh')],check=True)
+
+    assert sorted(p.name for p in old_app.parent.iterdir())==['SolidWorks Fresh (Wine).app','SolidWorks Fresh.app','SolidWorks.app']
+    shutil.rmtree(other)
+    occupied=temporary/'occupied'
+    (occupied/'Applications/SolidWorks.app/Contents').mkdir(parents=True)
+    with patch('pathlib.Path.home',return_value=occupied),patch.object(sys,'argv',['builder','',str(scripts)]):
+        try:
+            exec(compile(code,str(builder),'exec'),{'__name__':'__main__'})
+        except SystemExit as refused:
+            assert 'Another app' in str(refused),refused
+        else:
+            raise AssertionError('Replaced an unrelated app')
 
     # Run the native entry point through the generated script without launching Wine.
     wine=main_volume/'wine-staging-11.16/Wine Staging.app/Contents/Resources/wine/bin/wine'
@@ -99,9 +119,11 @@ with TemporaryDirectory(prefix='sw-launcher-config-') as temporary:
         f'{hashlib.sha256(module.read_bytes()).hexdigest()}  {module.name}\n' for module in modules))
 
     def signin(setting):
-        config.write_text(base_config + f'export SW_EMBEDDED_SIGNIN={setting}\n')
+        line = '' if setting is None else f'export SW_EMBEDDED_SIGNIN={setting}\n'
+        config.write_text(base_config + line)
         return subprocess.run(['zsh', str(scripts / '10-fresh-signin.sh')],
-                              env=dict(os.environ, SW_MAC_EMBEDDED_SIGNIN='1'),
+                              env={**{k: v for k, v in os.environ.items() if k != 'SW_EMBEDDED_SIGNIN'},
+                                   'SW_MAC_EMBEDDED_SIGNIN': '1'},
                               capture_output=True, text=True, check=True, timeout=10)
 
     # Helpers without a matching source stamp are rebuilt; a failed build keeps the old copy.
@@ -115,6 +137,8 @@ with TemporaryDirectory(prefix='sw-launcher-config-') as temporary:
     current = signin(0)
     assert current.stdout.strip() == 'fallback' and 'rebuild' not in current.stderr, current.stderr
     assert signin(1).stdout.strip() == '1'
+    # Embedded sign-in is the default.
+    assert signin(None).stdout.strip() == '1'
     modules[1].write_bytes(b'updated module')
     mismatch = signin(1)
     assert mismatch.stdout.strip() == 'fallback' and 'out of date' in mismatch.stderr

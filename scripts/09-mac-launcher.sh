@@ -12,9 +12,24 @@ from tempfile import TemporaryDirectory
 fresh = sys.argv[1] == '--test'
 scripts = Path(sys.argv[2]).resolve()
 project = scripts.parent
-name = 'SolidWorks Fresh (Wine)' if fresh else 'SolidWorks (Wine)'
+name = 'SolidWorks Fresh' if fresh else 'SolidWorks'
+identifier = 'local.solidworks-wine.launcher' + ('.fresh' if fresh else '')
 destination = Path.home() / 'Applications' / (name + '.app')
 destination.parent.mkdir(parents=True, exist_ok=True)
+# Earlier releases called it "SolidWorks (Wine)".
+old_destination = destination.with_name(name + ' (Wine).app')
+
+
+def is_ours(bundle):
+    try:
+        with (bundle / 'Contents/Info.plist').open('rb') as info:
+            return not bundle.is_symlink() and plistlib.load(info).get('CFBundleIdentifier') == identifier
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return False
+
+
+if destination.exists() and not is_ours(destination):
+    sys.exit(f'Another app is already at {destination}; move it and try again.')
 staging = TemporaryDirectory(prefix='.solidworks-launcher-', dir=destination.parent)
 app = Path(staging.name) / destination.name
 mac = app / 'Contents/MacOS'
@@ -76,7 +91,7 @@ subprocess.run(['/usr/bin/xcrun', 'swiftc', '-O', str(scripts/'tools/MacLauncher
                 '-o', str(mac/'launch')], check=True)
 with (app/'Contents/Info.plist').open('wb') as out:
     plistlib.dump({'CFBundleExecutable':'launch',
-                  'CFBundleIdentifier':'local.solidworks-wine.launcher'+('.fresh' if fresh else ''),
+                  'CFBundleIdentifier':identifier,
                   'CFBundleName':name, 'CFBundleDisplayName':name,
                   'CFBundlePackageType':'APPL', 'CFBundleVersion':'3',
                   'CFBundleShortVersionString':'0.1.2', 'LSMinimumSystemVersion':'10.15',
@@ -85,15 +100,23 @@ with (app/'Contents/Info.plist').open('wb') as out:
                   'NSRemovableVolumesUsageDescription':'SOLIDWORKS runs from its mounted Windows disk image.'},out)
 subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(app)], check=True)
 subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(app)], check=True)
-previous = Path(staging.name) / 'previous.app'
+# Replace the contents rather than the folder, so a Dock shortcut to it keeps working, and rename
+# an earlier release's app so that only one is left.
+if is_ours(old_destination):
+    if destination.exists():
+        old_destination.rename(Path(staging.name) / 'old.noindex')
+    else:
+        old_destination.rename(destination)
 if destination.exists():
-    destination.rename(previous)
-try:
+    previous = Path(staging.name) / 'previous'
+    (destination / 'Contents').rename(previous)
+    try:
+        (app / 'Contents').rename(destination / 'Contents')
+    except OSError:
+        previous.rename(destination / 'Contents')
+        raise
+else:
     app.rename(destination)
-except OSError:
-    if previous.exists():
-        previous.rename(destination)
-    raise
 staging.cleanup()
 print(destination)
 PY

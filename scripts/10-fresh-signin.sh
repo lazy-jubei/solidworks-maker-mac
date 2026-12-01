@@ -29,13 +29,13 @@ for helper in ConfirmDialog WebViewWindow WinInput ExistingCad; do
 done
 # The monitor can leave the browser embedded only with the matching Wine modules.
 unset SW_MAC_EMBEDDED_SIGNIN
-if [[ "${SW_EMBEDDED_SIGNIN:-0}" == 1 ]]; then
+if [[ "${SW_EMBEDDED_SIGNIN:-1}" == 1 ]]; then
   if (cd "$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-unix" &&
       [[ -f embedded-signin.sha256 ]] &&
       shasum -a 256 win32u.so winemac.so | cmp -s - embedded-signin.sha256); then
     export SW_MAC_EMBEDDED_SIGNIN=1
   else
-    print -u2 'Embedded sign-in modules are missing or out of date. Using the existing login workaround.'
+    print -u2 'Embedded sign-in modules are missing or out of date; opening the sign-in page in its own window. A Wine update installs them.'
   fi
 fi
 export SW_REPORT_STANDARD_INTEGRITY=1
