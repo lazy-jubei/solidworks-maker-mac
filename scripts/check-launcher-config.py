@@ -49,6 +49,7 @@ with TemporaryDirectory(prefix='sw-launcher-config-') as temporary:
         subprocess.run(['zsh','-n',str(app/'Contents/Resources/launch.sh')],check=True)
 
     assert sorted(p.name for p in old_app.parent.iterdir())==['SolidWorks Fresh (Wine).app','SolidWorks Fresh.app','SolidWorks.app']
+    assert plistlib.loads((apps['']/'Contents/Info.plist').read_bytes())['LSUIElement'] is True
     shutil.rmtree(other)
     occupied=temporary/'occupied'
     (occupied/'Applications/SolidWorks.app/Contents').mkdir(parents=True)

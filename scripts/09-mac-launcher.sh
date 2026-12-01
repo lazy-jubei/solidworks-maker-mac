@@ -94,6 +94,9 @@ with (app/'Contents/Info.plist').open('wb') as out:
                   'CFBundleIdentifier':identifier,
                   'CFBundleName':name, 'CFBundleDisplayName':name,
                   'CFBundlePackageType':'APPL', 'CFBundleVersion':'3',
+                  # Only SolidWorks itself belongs in the Dock. Without this, opening the launcher
+                  # again while it runs gives it a second icon.
+                  'LSUIElement':True,
                   'CFBundleShortVersionString':'0.1.2', 'LSMinimumSystemVersion':'10.15',
                   'NSDocumentsFolderUsageDescription':'SOLIDWORKS uses your Documents folder for models and templates.',
                   'NSNetworkVolumesUsageDescription':'SOLIDWORKS needs access to its Windows disk image.',
