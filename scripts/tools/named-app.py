@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Show SOLIDWORKS under its own name and icon in the Dock and Activity Monitor.
+"""Show SOLIDWORKS under its own name and icon in the Dock and Activity Monitor, and build its
+macOS file panel (mac-file-panel.m), which keeps its own bundle beside it.
 
 Usage: named-app.py install WINE_APP PREFIX | named-app.py restore WINE_APP
 
@@ -71,6 +72,20 @@ def build(app, unix, stock, prefix):
                    stderr=subprocess.DEVNULL)
 
 
+def build_panel(app):
+    """Wine's file dialog starts this to show the macOS open/save panel."""
+    (app / 'Contents/MacOS').mkdir(parents=True)
+    with (app / 'Contents/Info.plist').open('wb') as out:
+        plistlib.dump({'CFBundleIdentifier': 'local.solidworks-wine.file-panel', 'CFBundleName': NAME,
+                       'CFBundleExecutable': 'file-panel', 'CFBundlePackageType': 'APPL',
+                       'CFBundleVersion': '1', 'LSUIElement': True, 'LSMinimumSystemVersion': '11.0'}, out)
+    subprocess.run(['/usr/bin/xcrun', 'clang', '-fobjc-arc', '-Wall', '-O2', '-arch', 'x86_64', '-arch', 'arm64',
+                    '-mmacosx-version-min=11.0', '-framework', 'AppKit', '-o',
+                    str(app / 'Contents/MacOS/file-panel'), str(TOOLS / 'mac-file-panel.m')], check=True)
+    subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(app)], check=True,
+                   stderr=subprocess.DEVNULL)
+
+
 def install(wine_app, prefix):
     unix = wine_app.resolve() / 'Contents/Resources/wine/lib/wine/x86_64-unix'
     loader, stock, app = unix / 'wine', unix / 'wine.stock', unix / FOLDER / f'{NAME}.app'
@@ -89,6 +104,8 @@ def install(wine_app, prefix):
     try:
         built = staging / app.name
         build(built, unix, stock, prefix)
+        panel = app.with_name('SolidWorks File Panel.app')
+        build_panel(staging / panel.name)
         stub = staging / 'wine'
         subprocess.run(['/usr/bin/xcrun', 'clang', '-arch', 'x86_64', '-mmacosx-version-min=10.15', '-O2', '-Wall',
                         '-o', str(stub), str(TOOLS / 'wine-loader-stub.c')], check=True)
@@ -98,6 +115,9 @@ def install(wine_app, prefix):
         if app.exists():
             app.rename(staging / 'previous.app')
         built.rename(app)
+        if panel.exists():
+            panel.rename(staging / 'previous panel.app')
+        (staging / panel.name).rename(panel)
         stub.replace(loader)
     finally:
         shutil.rmtree(staging)

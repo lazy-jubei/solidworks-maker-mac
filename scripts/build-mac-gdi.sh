@@ -6,6 +6,7 @@
 #    copy of the previous frame;
 #  - opengl32: simple GL calls batched into one PE/unix transition (WINE_GL_BATCH=0 disables).
 #  - gdi32: render the SolidWorks search results without a trailing NUL glyph.
+#  - comdlg32: open and save files with the macOS panel (SW_MAC_FILE_PANEL=0 disables).
 #  - win32u: present the SolidWorks status bar after paint, close embedded browser windows,
 #    preserve mouse capture during live resize, and repaint the newly active viewport after closing a document.
 # Stop the selected prefix before installing. Only Wine's own DLLs change (gdi32 is a Wine
@@ -83,6 +84,9 @@ grep -q macdrv_resize_band_background "$SRC/dlls/winemac.drv/cocoa_window.m" \
 # The search result passes a terminating NUL in the displayed character count.
 grep -q 'includes the terminator when painting' "$SRC/dlls/gdi32/text.c" \
   || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/gdi32-solidworks-search-label.patch"
+# Show the macOS panel in place of Wine's file dialog, which stays the one programs talk to.
+grep -q native_panel_message "$SRC/dlls/comdlg32/itemdlg.c" \
+  || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/comdlg32-macos-file-panel.patch"
 # One PE/unix transition per batch of simple GL calls instead of one per call.
 grep -q wine_batch_execute "$SRC/dlls/opengl32/unix_thunks.c" \
   || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/opengl32-batch-calls.patch"
@@ -112,7 +116,7 @@ export PATH="$(sw_build_path "$BUILD/llvm-mingw/bin")"
 mkdir -p "$ROOT/logs"
 arch -x86_64 make -C "$OBJ" -j8 dlls/winemac.drv/winemac.so dlls/opengl32/opengl32.so \
   dlls/opengl32/x86_64-windows/opengl32.dll dlls/gdi32/x86_64-windows/gdi32.dll \
-  dlls/win32u/win32u.so > "$ROOT/logs/winemac-gdi-build.log" 2>&1
+  dlls/comdlg32/x86_64-windows/comdlg32.dll dlls/win32u/win32u.so > "$ROOT/logs/winemac-gdi-build.log" 2>&1
 python3 - "$OBJ/dlls/winemac.drv/winemac.so" "$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-unix/winemac.so" <<'PY'
 from pathlib import Path
 import hashlib,shutil,subprocess,sys
@@ -136,6 +140,8 @@ pairs=[(obj/'opengl32/x86_64-windows/opengl32.dll',lib/'x86_64-windows/opengl32.
        (obj/'opengl32/x86_64-windows/opengl32.dll',system32/'opengl32.dll'),
        (obj/'gdi32/x86_64-windows/gdi32.dll',lib/'x86_64-windows/gdi32.dll'),
        (obj/'gdi32/x86_64-windows/gdi32.dll',system32/'gdi32.dll'),
+       (obj/'comdlg32/x86_64-windows/comdlg32.dll',lib/'x86_64-windows/comdlg32.dll'),
+       (obj/'comdlg32/x86_64-windows/comdlg32.dll',system32/'comdlg32.dll'),
        (obj/'win32u/win32u.so',lib/'x86_64-unix/win32u.so')]
 for src,dst in pairs:
     backup=dst.with_name(dst.name+'.stock')

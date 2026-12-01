@@ -34,6 +34,12 @@ if [[ -d "$WINEPREFIX/.sw-intel-renderer" ]]; then
   export WINEMETALGL_VENDOR='ATI Technologies Inc.'
   print -r -- 'Using the installed Intel Metal renderer for SolidWorks.' >> "$LOG_DIR/solidworks-run.log"
 fi
+# Open and save with the macOS panel. Without its helper, Wine's dialog appears as usual.
+FILE_PANEL="$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-unix/named-app.noindex/SolidWorks File Panel.app/Contents/MacOS/file-panel"
+unset WINE_MAC_FILE_DIALOG_HELPER
+if [[ "${SW_MAC_FILE_PANEL:-1}" == 1 && -x "$FILE_PANEL" ]]; then
+  export WINE_MAC_FILE_DIALOG_HELPER="$FILE_PANEL"
+fi
 # Use a separate claim for each run, including launches that share a log directory.
 TEARDOWN_DIR="$(mktemp -d "$LOG_DIR/.container-teardown.XXXXXX")" || exit 1
 TEARDOWN_MARKER="$TEARDOWN_DIR/claimed"

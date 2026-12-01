@@ -10,5 +10,7 @@ export SW_REGISTRY='https://eu1-makers-registry.3dexperience.3ds.com'
 # export SW_WINDOWS_FONTS_DIR='/path/to/directory/with/segoeui.ttf'
 # Optional: open the sign-in page in its own window instead of inside the 3DEXPERIENCE dialog.
 # export SW_EMBEDDED_SIGNIN=0
+# Optional: use Wine's file dialogs instead of the macOS open and save panel.
+# export SW_MAC_FILE_PANEL=0
 # Optional: keep Wine’s standard renderer instead of Enhanced Graphics.
 # export SW_INTEL_ENHANCED_GRAPHICS=0

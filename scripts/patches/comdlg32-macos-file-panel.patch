@@ -1,0 +1,542 @@
+--- a/dlls/comdlg32/itemdlg.c
++++ b/dlls/comdlg32/itemdlg.c
+@@ -23,6 +23,7 @@
+ #define COBJMACROS
+ #include "windef.h"
+ #include "winbase.h"
++#include "winternl.h"
+ #include "winuser.h"
+ #include "wingdi.h"
+ #include "winreg.h"
+@@ -147,6 +148,12 @@
+     GUID client_guid;
+ 
+     HANDLE user_actctx;
++
++    /* macOS file panel, in place of this (hidden) dialog */
++    BOOL native_hidden;
++    BOOL native_accepting;
++    WCHAR *native_file;
++    WCHAR *native_name;
+ } FileDialogImpl;
+ 
+ /**************************************************************************
+@@ -291,7 +298,8 @@
+ 
+     if(SUCCEEDED(hr))
+     {
+-        if (response == FDEOR_DEFAULT)
++        /* the macOS panel has already asked */
++        if (response == FDEOR_DEFAULT && !This->native_accepting)
+         {
+             WCHAR buf[100];
+             int answer;
+@@ -2092,8 +2100,438 @@
+     }
+ 
+     return CallWindowProcW((WNDPROC)GetPropW(hwnd, L"itemdlg_oldwndproc"), hwnd, umessage, wparam, lparam);
++}
++
++/**************************************************************************
++ * macOS file panel.
++ *
++ * Applications such as SOLIDWORKS hook this dialog's window, add their own
++ * controls to it and read them back when a file is chosen. So the dialog runs
++ * as usual, but hidden, while a helper (WINE_MAC_FILE_DIALOG_HELPER) shows the
++ * macOS panel; its answer is then entered here and accepted like any other.
++ * If the helper fails, or the user asks for it, the dialog itself is shown.
++ */
++#define NATIVE_PANEL_OPEN 0
++#define NATIVE_PANEL_DONE 1
++
++/* exit codes of the helper */
++#define NATIVE_PANEL_CHOSEN    0
++#define NATIVE_PANEL_CANCELLED 1
++#define NATIVE_PANEL_WINDOWS   3
++
++#define NATIVE_PANEL_MAX_CONTROLS 24
++
++struct native_panel_args
++{
++    char **argv;
++    HWND dialog;
++    LONG_PTR request;
++};
++
++struct native_controls
++{
++    HWND hwnd[NATIVE_PANEL_MAX_CONTROLS];
++    UINT count;
++};
++
++static UINT native_panel_message(void)
++{
++    static UINT message;
++
++    if (!message) message = RegisterWindowMessageW(L"wine_itemdlg_native_panel");
++    return message;
++}
++
++static BOOL native_panel_wanted(FileDialogImpl *This)
++{
++    WCHAR path[2];
++
++    return This->peb && !(This->options & FOS_ALLNONSTORAGEITEMS) &&
++           GetEnvironmentVariableW(L"WINE_MAC_FILE_DIALOG_HELPER", path, ARRAY_SIZE(path)) > 1;
++}
++
++static void native_panel_dismiss(FileDialogImpl *This)
++{
++    if (!This->native_file) return;
++    /* the helper closes its panel when this file goes away */
++    DeleteFileW(This->native_file);
++    free(This->native_file);
++    This->native_file = NULL;
++}
++
++static char *native_utf8(const WCHAR *text)
++{
++    int size;
++    char *ret;
++
++    if (!text) text = L"";
++    size = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
++    if (!size || !(ret = malloc(size))) return NULL;
++    WideCharToMultiByte(CP_UTF8, 0, text, -1, ret, size, NULL, NULL);
++    return ret;
++}
++
++static char *native_number(ULONG_PTR value)
++{
++    char buffer[24];
++
++    snprintf(buffer, sizeof(buffer), "%Iu", value);
++    return strdup(buffer);
++}
++
++static WCHAR *native_wide(const char *text)
++{
++    int size = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
++    WCHAR *ret = malloc(size * sizeof(*ret));
++
++    if (ret) MultiByteToWideChar(CP_UTF8, 0, text, -1, ret, size);
++    return ret;
++}
++
++static void native_free_args(char **argv)
++{
++    UINT i;
++
++    for (i = 0; argv[i]; i++) free(argv[i]);
++    free(argv);
++}
++
++static DWORD WINAPI native_panel_thread(void *param)
++{
++    struct native_panel_args *args = param;
++    NTSTATUS status = __wine_unix_spawnvp(args->argv, TRUE);
++
++    PostMessageW(args->dialog, native_panel_message(), MAKEWPARAM(NATIVE_PANEL_DONE, status), args->request);
++    native_free_args(args->argv);
++    free(args);
++    return 0;
++}
++
++/* Check boxes and radio buttons added through IFileDialogCustomize. Not those SOLIDWORKS puts
++ * in the window itself: its Save As choices have no size and no effect in Wine. */
++static BOOL CALLBACK native_find_control(HWND hwnd, LPARAM param)
++{
++    struct native_controls *controls = (struct native_controls *)param;
++    WCHAR class[16], label[128];
++    HWND parent;
++
++    if (controls->count == ARRAY_SIZE(controls->hwnd)) return FALSE;
++    if (!GetClassNameW(hwnd, class, ARRAY_SIZE(class)) || lstrcmpiW(class, L"Button")) return TRUE;
++    switch (GetWindowLongW(hwnd, GWL_STYLE) & BS_TYPEMASK)
++    {
++    case BS_CHECKBOX:
++    case BS_AUTOCHECKBOX:
++    case BS_RADIOBUTTON:
++    case BS_AUTORADIOBUTTON:
++        break;
++    default:
++        return TRUE;
++    }
++    if (!IsWindowEnabled(hwnd)) return TRUE;
++    if (!GetWindowTextW(hwnd, label, ARRAY_SIZE(label))) return TRUE;
++    /* IsWindowVisible() would fail, as the dialog is hidden */
++    for (parent = hwnd; parent && (GetWindowLongW(parent, GWL_STYLE) & WS_CHILD); parent = GetParent(parent))
++        if (!(GetWindowLongW(parent, GWL_STYLE) & WS_VISIBLE)) return TRUE;
++    controls->hwnd[controls->count++] = hwnd;
++    return TRUE;
+ }
+ 
++static BOOL native_is_radio(HWND hwnd)
++{
++    UINT type = GetWindowLongW(hwnd, GWL_STYLE) & BS_TYPEMASK;
++
++    return type == BS_RADIOBUTTON || type == BS_AUTORADIOBUTTON;
++}
++
++static void native_set_check(HWND hwnd, BOOL check)
++{
++    if ((SendMessageW(hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED) == check) return;
++    /* not BM_CLICK, which needs a visible button */
++    SendMessageW(hwnd, BM_SETCHECK, check ? BST_CHECKED : BST_UNCHECKED, 0);
++    if (!check && native_is_radio(hwnd)) return;
++    SendMessageW(GetParent(hwnd), WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(hwnd), BN_CLICKED), (LPARAM)hwnd);
++}
++
++static BOOL native_panel_open(FileDialogImpl *This)
++{
++    static LONG request;
++    static const GUID *const known_folders[] =
++    {
++        &FOLDERID_Documents, &FOLDERID_Desktop, &FOLDERID_Downloads,
++        &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Videos
++    };
++    struct native_controls controls = {{0}};
++    struct native_panel_args *args;
++    WCHAR tempdir[MAX_PATH], tempfile[MAX_PATH], *helper, *folder = NULL, *name = NULL;
++    char **argv, *unix_path;
++    UINT i, n = 0, max, count_pos, count = 0;
++    DWORD length;
++    HANDLE thread;
++
++    native_panel_dismiss(This);
++    length = GetTempPathW(ARRAY_SIZE(tempdir), tempdir);
++    if (!length || length >= ARRAY_SIZE(tempdir) || !GetTempFileNameW(tempdir, L"wfp", 0, tempfile)) return FALSE;
++    This->native_file = wcsdup(tempfile);
++
++    if (This->cctrls_hwnd) EnumChildWindows(This->cctrls_hwnd, native_find_control, (LPARAM)&controls);
++    max = 16 + 2 * This->filterspec_count + 4 * controls.count + 2 * ARRAY_SIZE(known_folders);
++    if (!(argv = calloc(max, sizeof(*argv)))) return FALSE;
++
++    length = GetEnvironmentVariableW(L"WINE_MAC_FILE_DIALOG_HELPER", NULL, 0);
++    helper = malloc(length * sizeof(*helper));
++    GetEnvironmentVariableW(L"WINE_MAC_FILE_DIALOG_HELPER", helper, length);
++    argv[n++] = native_utf8(helper);
++    free(helper);
++    unix_path = wine_get_unix_file_name(tempfile);
++    argv[n++] = strdup(unix_path ? unix_path : "");
++    HeapFree(GetProcessHeap(), 0, unix_path);
++    argv[n++] = strdup(This->options & FOS_PICKFOLDERS ? "folder" :
++                       This->dlg_type == ITEMDLG_TYPE_SAVE ? "save" : "open");
++    argv[n++] = native_number(This->options);
++    argv[n++] = native_number(This->filetypeindex);
++    argv[n++] = native_utf8(This->custom_title);
++    argv[n++] = native_utf8(This->custom_okbutton);
++    unix_path = NULL;
++    if (This->psi_folder && SUCCEEDED(IShellItem_GetDisplayName(This->psi_folder, SIGDN_FILESYSPATH, &folder)))
++    {
++        unix_path = wine_get_unix_file_name(folder);
++        CoTaskMemFree(folder);
++    }
++    argv[n++] = strdup(unix_path ? unix_path : "");
++    HeapFree(GetProcessHeap(), 0, unix_path);
++    get_file_name(This, &name);
++    argv[n++] = native_utf8(!name || !*name || wcspbrk(name, L"*?") ? This->native_name : name);
++    CoTaskMemFree(name);
++    argv[n++] = native_utf8(This->default_ext);
++
++    argv[n++] = native_number(This->filterspec_count);
++    for (i = 0; i < This->filterspec_count; i++)
++    {
++        argv[n++] = native_utf8(This->filterspecs[i].pszName);
++        argv[n++] = native_utf8(This->filterspecs[i].pszSpec);
++    }
++    argv[n++] = native_number(controls.count);
++    for (i = 0; i < controls.count; i++)
++    {
++        WCHAR label[128];
++
++        GetWindowTextW(controls.hwnd[i], label, ARRAY_SIZE(label));
++        argv[n++] = strdup(native_is_radio(controls.hwnd[i]) ? "radio" : "check");
++        argv[n++] = native_utf8(label);
++        argv[n++] = native_number(SendMessageW(controls.hwnd[i], BM_GETCHECK, 0, 0) == BST_CHECKED);
++        argv[n++] = native_number((ULONG_PTR)controls.hwnd[i]);
++    }
++    /* Profile folders are links to the Mac's. Keep naming files through them,
++     * so that one file doesn't go by two names. */
++    count_pos = n++;
++    for (i = 0; i < ARRAY_SIZE(known_folders); i++)
++    {
++        if (FAILED(SHGetKnownFolderPath(known_folders[i], 0, NULL, &folder))) continue;
++        if ((unix_path = wine_get_unix_file_name(folder)))
++        {
++            argv[n++] = native_utf8(folder);
++            argv[n++] = strdup(unix_path);
++            HeapFree(GetProcessHeap(), 0, unix_path);
++            count++;
++        }
++        CoTaskMemFree(folder);
++    }
++    argv[count_pos] = native_number(count);
++
++    for (i = 0; i < n; i++)
++    {
++        if (argv[i]) continue;
++        while (n--) free(argv[n]);
++        free(argv);
++        return FALSE;
++    }
++    if (!(args = malloc(sizeof(*args))))
++    {
++        native_free_args(argv);
++        return FALSE;
++    }
++    args->argv = argv;
++    args->dialog = This->dlg_hwnd;
++    args->request = InterlockedIncrement(&request);
++    SetPropW(This->dlg_hwnd, L"wine_native_panel", (HANDLE)args->request);
++    if (!(thread = CreateThread(NULL, 0, native_panel_thread, args, 0, NULL)))
++    {
++        native_free_args(argv);
++        free(args);
++        return FALSE;
++    }
++    CloseHandle(thread);
++    return TRUE;
++}
++
++static WCHAR *native_dos_path(const char *path)
++{
++    WCHAR *dos, *ret = NULL;
++
++    if (path[0] != '/') return native_wide(path);
++    if ((dos = wine_get_dos_file_name(path)))
++    {
++        ret = wcsdup(dos);
++        HeapFree(GetProcessHeap(), 0, dos);
++    }
++    return ret;
++}
++
++/* Enter the panel's answer: type index, then the number of controls with each
++ * one's window and state, then the folder and files, all zero-terminated. */
++static BOOL native_panel_apply(FileDialogImpl *This)
++{
++    DWORD size = 0, read;
++    HANDLE file;
++    char *buffer = NULL, *pos, *end, *fields[2 * NATIVE_PANEL_MAX_CONTROLS + 3];
++    WCHAR *folder = NULL, *path;
++    PIDLIST_ABSOLUTE pidls[256];
++    IShellItemArray *selection;
++    IShellItem *item;
++    UINT i, count = 0, pass, controls, index;
++    BOOL ret = FALSE;
++    HWND hwnd;
++
++    file = CreateFileW(This->native_file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
++    if (file == INVALID_HANDLE_VALUE) return FALSE;
++    size = GetFileSize(file, NULL);
++    if (size > 1 && size < 1024 * 1024 && (buffer = malloc(size)) &&
++        (!ReadFile(file, buffer, size, &read, NULL) || read != size || buffer[size - 1])) size = 0;
++    CloseHandle(file);
++    if (!buffer || !size) goto done;
++    pos = buffer;
++    end = buffer + size;
++
++#define NEXT_FIELD(var) do { if (pos >= end) goto done; var = pos; pos += strlen(pos) + 1; } while (0)
++    NEXT_FIELD(fields[0]);
++    index = strtoul(fields[0], NULL, 10);
++    NEXT_FIELD(fields[1]);
++    controls = strtoul(fields[1], NULL, 10);
++    if (controls > NATIVE_PANEL_MAX_CONTROLS) goto done;
++    for (i = 0; i < 2 * controls; i++) NEXT_FIELD(fields[i]);
++
++    if (index < This->filterspec_count && index != This->filetypeindex &&
++        (hwnd = GetDlgItem(This->dlg_hwnd, IDC_FILETYPE)))
++    {
++        SendMessageW(hwnd, CB_SETCURSEL, index, 0);
++        SendMessageW(This->dlg_hwnd, WM_COMMAND, MAKEWPARAM(IDC_FILETYPE, CBN_SELCHANGE), (LPARAM)hwnd);
++    }
++    /* clear first, so that a radio button's click finds the others already off */
++    for (pass = 0; pass < 2; pass++)
++    {
++        for (i = 0; i < controls; i++)
++        {
++            BOOL check = fields[2 * i + 1][0] == '1';
++
++            hwnd = (HWND)(ULONG_PTR)_strtoui64(fields[2 * i], NULL, 10);
++            if (check == pass && IsChild(This->dlg_hwnd, hwnd)) native_set_check(hwnd, check);
++        }
++    }
++
++    NEXT_FIELD(fields[0]);
++    if (!(folder = native_dos_path(fields[0]))) goto done;
++    if (SUCCEEDED(SHCreateItemFromParsingName(folder, NULL, &IID_IShellItem, (void **)&item)))
++    {
++        int order = 1;
++
++        if (!This->psi_folder ||
++            FAILED(IShellItem_Compare(item, This->psi_folder, SICHINT_CANONICAL, &order)) || order)
++            IExplorerBrowser_BrowseToObject(This->peb, (IUnknown *)item, SBSP_DEFBROWSER);
++        IShellItem_Release(item);
++    }
++
++    while (pos < end && count < ARRAY_SIZE(pidls))
++    {
++        NEXT_FIELD(fields[0]);
++        if (!(path = native_dos_path(fields[0]))) goto done;
++        if (lstrlenW(path) >= MAX_PATH)
++        {
++            /* the dialog can't handle these either */
++            free(path);
++            goto done;
++        }
++        if (This->dlg_type == ITEMDLG_TYPE_SAVE && !(This->options & FOS_PICKFOLDERS))
++        {
++            set_file_name(This, PathFindFileNameW(path));
++            ret = TRUE;
++        }
++        else if ((pidls[count] = SHSimpleIDListFromPath(path)))
++        {
++            if (!count && (This->options & FOS_PICKFOLDERS)) set_file_name(This, path);
++            count++;
++        }
++        free(path);
++    }
++    if (count && SUCCEEDED(SHCreateShellItemArrayFromIDLists(count, (PCIDLIST_ABSOLUTE_ARRAY)pidls, &selection)))
++    {
++        if (This->psia_selection) IShellItemArray_Release(This->psia_selection);
++        This->psia_selection = selection;
++        events_OnSelectionChange(This);
++        if (!(This->options & FOS_PICKFOLDERS)) fill_filename_from_selection(This);
++        ret = TRUE;
++    }
++#undef NEXT_FIELD
++
++done:
++    for (i = 0; i < count; i++) ILFree(pidls[i]);
++    free(folder);
++    free(buffer);
++    return ret;
++}
++
++static void native_panel_reveal(FileDialogImpl *This)
++{
++    HWND edit = GetDlgItem(This->dlg_hwnd, IDC_FILENAME);
++
++    native_panel_dismiss(This);
++    This->native_hidden = FALSE;
++    ShowWindow(This->dlg_hwnd, SW_SHOW);
++    SetForegroundWindow(This->dlg_hwnd);
++    if (edit) SetFocus(edit);
++}
++
++static LRESULT on_native_panel(FileDialogImpl *This, WPARAM wparam, LPARAM lparam)
++{
++    HWND dialog = This->dlg_hwnd;
++    BOOL applied;
++
++    if (!This->native_hidden) return TRUE;
++    if (LOWORD(wparam) == NATIVE_PANEL_OPEN)
++    {
++        if (!native_panel_open(This)) native_panel_reveal(This);
++        return TRUE;
++    }
++    if (GetPropW(dialog, L"wine_native_panel") != (HANDLE)lparam) return TRUE;
++
++    TRACE("macOS panel exited with %u\n", HIWORD(wparam));
++    switch (HIWORD(wparam))
++    {
++    case NATIVE_PANEL_CANCELLED:
++        native_panel_dismiss(This);
++        SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), (LPARAM)GetDlgItem(dialog, IDCANCEL));
++        break;
++    case NATIVE_PANEL_CHOSEN:
++        applied = native_panel_apply(This);
++        if (!This->dlg_hwnd) break;
++        native_panel_dismiss(This);
++        if (!applied)
++        {
++            native_panel_reveal(This);
++            break;
++        }
++        This->native_accepting = TRUE;
++        SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), (LPARAM)GetDlgItem(dialog, IDOK));
++        break;
++    case NATIVE_PANEL_WINDOWS:
++        native_panel_apply(This);
++        /* fall through */
++    default:
++        if (This->dlg_hwnd) native_panel_reveal(This);
++        break;
++    }
++    return TRUE;
++}
++
+ static LRESULT on_wm_initdialog(HWND hwnd, LPARAM lParam)
+ {
+     FileDialogImpl *This = (FileDialogImpl*)lParam;
+@@ -2177,6 +2615,10 @@
+             (HANDLE)SetWindowLongPtrW(dropdown_hwnd, GWLP_WNDPROC, (LONG_PTR)dropdown_subclass_proc));
+     }
+ 
++    /* SOLIDWORKS clears the name, or makes it a wildcard, while the dialog starts */
++    free(This->native_name);
++    This->native_name = This->set_filename ? wcsdup(This->set_filename) : NULL;
++
+     ctrl_container_reparent(This, This->dlg_hwnd);
+     init_explorerbrowser(This);
+     init_toolbar(This, hwnd);
+@@ -2189,6 +2631,12 @@
+     if ((hitem = GetDlgItem(This->dlg_hwnd, IDC_FILENAME)))
+         SetFocus(hitem);
+ 
++    if (native_panel_wanted(This))
++    {
++        This->native_hidden = TRUE;
++        PostMessageW(hwnd, native_panel_message(), NATIVE_PANEL_OPEN, 0);
++    }
++
+     return FALSE;
+ }
+ 
+@@ -2213,6 +2661,8 @@
+ static LRESULT on_wm_destroy(FileDialogImpl *This)
+ {
+     TRACE("%p\n", This);
++
++    native_panel_dismiss(This);
+ 
+     if(This->peb)
+     {
+@@ -2227,6 +2677,9 @@
+     DeleteObject(This->hfont_opendropdown);
+     This->hfont_opendropdown = NULL;
+ 
++    free(This->native_name);
++    This->native_name = NULL;
++
+     return TRUE;
+ }
+ 
+@@ -2236,6 +2689,10 @@
+ 
+     if(SUCCEEDED(on_default_action(This)))
+         EndDialog(This->dlg_hwnd, S_OK);
++    else if(This->native_hidden && This->native_accepting)
++        /* the application refused the file: ask again */
++        PostMessageW(This->dlg_hwnd, native_panel_message(), NATIVE_PANEL_OPEN, 0);
++    This->native_accepting = FALSE;
+ 
+     return FALSE;
+ }
+@@ -2352,9 +2809,15 @@
+ {
+     FileDialogImpl *This = (FileDialogImpl*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+ 
++    if (This && umessage == native_panel_message())
++        return on_native_panel(This, wparam, lparam);
++
+     switch(umessage)
+     {
+     case WM_INITDIALOG:       return on_wm_initdialog(hwnd, lparam);
++    case WM_WINDOWPOSCHANGING:
++        if (This && This->native_hidden) ((WINDOWPOS *)lparam)->flags &= ~SWP_SHOWWINDOW;
++        return FALSE;
+     case WM_COMMAND:          return on_wm_command(This, wparam, lparam);
+     case WM_SIZE:             return on_wm_size(This);
+     case WM_GETMINMAXINFO:    return on_wm_getminmaxinfo(This, lparam);

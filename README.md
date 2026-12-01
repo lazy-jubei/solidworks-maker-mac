@@ -48,10 +48,11 @@ Set these in `config.local.zsh`:
 | Setting | Effect |
 |---|---|
 | `export SW_EMBEDDED_SIGNIN=0` | Open sign-in in its own window instead of inside the 3DEXPERIENCE dialog |
+| `export SW_MAC_FILE_PANEL=0` | Use Wine's file dialogs instead of the macOS ones |
 | `export SW_INTEL_ENHANCED_GRAPHICS=0` | Use Wine's standard OpenGL renderer |
 | `export WINE_GL_BATCH=0` | Turn off batched OpenGL calls, if something draws wrong |
 | `export SW_MAC_RESIZE_GRAVITY=0` | Stretch the previous frame while resizing a window |
 
-The first two need a Wine update to take effect. [More options](config.example.zsh).
+The embedded sign-in and renderer settings need a Wine update to take effect. [More options](config.example.zsh).
 
 Licensed under [LGPL-2.1-or-later](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.md).
