@@ -7,6 +7,8 @@ source "${0:A:h}/env.sh"
 wine reg add 'HKCU\Software\Wine\WineDbg' /v ShowCrashDialog /t REG_DWORD /d 0 /f
 # Retina: draw at the display's real pixels, with the UI scaled to match. Slower than non-Retina.
 wine reg add 'HKCU\Software\Wine\Mac Driver' /v RetinaMode /t REG_SZ /d y /f
+# SolidWorks' Orientation box is topmost. Keep it with SolidWorks instead of above other Mac apps.
+wine reg add 'HKCU\Software\Wine\AppDefaults\sldworks.exe\Mac Driver' /v WindowsFloatWhenInactive /t REG_SZ /d none /f
 wine reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d 192 /f
 # Enable Windows text smoothing and ClearType for small GDI labels and menus.
 wine reg add 'HKCU\Control Panel\Desktop' /v FontSmoothing /t REG_SZ /d 2 /f

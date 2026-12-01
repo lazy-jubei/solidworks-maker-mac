@@ -73,6 +73,9 @@ grep -q try_get_win_data "$SRC/dlls/winemac.drv/surface.c" \
 # Keep SolidWorks status tooltips within the display work area before showing them.
 grep -q 'paintSettleMs:.*constrainTip:' "$SRC/dlls/winemac.drv/cocoa_window.m" \
   || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/winemac-solidworks-tooltip-screen.patch"
+# Let a topmost window drop behind other apps when Wine is inactive (WindowsFloatWhenInactive).
+grep -q 'Honor WindowsFloatWhenInactive' "$SRC/dlls/winemac.drv/cocoa_app.m" \
+  || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/winemac-inactive-topmost.patch"
 # Show the strip a live resize exposes in the window colour instead of a stretched old frame
 # (SW_MAC_RESIZE_GRAVITY=0 restores the stretching).
 grep -q macdrv_resize_band_background "$SRC/dlls/winemac.drv/cocoa_window.m" \

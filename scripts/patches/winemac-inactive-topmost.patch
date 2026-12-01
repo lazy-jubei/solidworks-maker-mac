@@ -1,0 +1,27 @@
+--- a/dlls/winemac.drv/cocoa_app.m	2026-12-01 04:18:09
++++ b/dlls/winemac.drv/cocoa_app.m	2026-12-01 04:18:09
+@@ -618,7 +618,9 @@
+             NSInteger origLevel = [window level];
+             NSInteger newLevel = [window minimumLevelForActive:active];
+ 
+-            if (window.floating)
++            // Honor WindowsFloatWhenInactive: a topmost window which shouldn't float
++            // while the app is inactive has a normal level here, so keep it there.
++            if (window.floating && newLevel > NSNormalWindowLevel)
+             {
+                 if (minFloatingLevel <= maxNonfloatingLevel)
+                     minFloatingLevel = maxNonfloatingLevel + 1;
+@@ -654,7 +656,12 @@
+                     // of its new level. -setLevel: is documented to do that on
+                     // its own, but that's buggy on Ventura. Since we're looping
+                     // back-to-front here, -orderFront: will do the right thing.
+-                    [window orderFront:nil];
++                    // While the app is inactive that would put the window over the
++                    // app being switched to, so keep it just above our own windows.
++                    if (!active && prev)
++                        [window orderWindow:NSWindowAbove relativeTo:[prev windowNumber]];
++                    else
++                        [window orderFront:nil];
+                 }
+             }
+ 
