@@ -43,16 +43,18 @@ Wine's OpenGL.
 
 ### Options
 
-Set these in `config.local.zsh`:
+Sign-in opens inside the 3DEXPERIENCE dialog, files open and save through the macOS panel, and
+Enhanced Graphics and batched OpenGL are on where supported. To turn one off, add its line to
+`config.local.zsh`:
 
-| Setting | Effect |
+| Setting | Turns off |
 |---|---|
-| `export SW_EMBEDDED_SIGNIN=0` | Open sign-in in its own window instead of inside the 3DEXPERIENCE dialog |
-| `export SW_MAC_FILE_PANEL=0` | Use Wine's file dialogs instead of the macOS ones |
-| `export SW_INTEL_ENHANCED_GRAPHICS=0` | Use Wine's standard OpenGL renderer |
-| `export WINE_GL_BATCH=0` | Turn off batched OpenGL calls, if something draws wrong |
-| `export SW_MAC_RESIZE_GRAVITY=0` | Stretch the previous frame while resizing a window |
+| `export SW_EMBEDDED_SIGNIN=0` | Sign-in inside the 3DEXPERIENCE dialog; it opens in its own window instead |
+| `export SW_MAC_FILE_PANEL=0` | The macOS open and save panel; Wine's dialogs are used instead |
+| `export SW_INTEL_ENHANCED_GRAPHICS=0` | Enhanced Graphics; Wine's standard OpenGL is used instead |
+| `export WINE_GL_BATCH=0` | Batched OpenGL calls, if something draws wrong |
+| `export SW_MAC_RESIZE_GRAVITY=0` | The window colour shown while resizing; the previous frame is stretched instead |
 
-The embedded sign-in and renderer settings need a Wine update to take effect. [More options](config.example.zsh).
+Changing the sign-in or renderer setting takes a Wine update. [More options](config.example.zsh).
 
 Licensed under [LGPL-2.1-or-later](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.md).

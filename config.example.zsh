@@ -8,7 +8,8 @@ export SW_REGISTRY='https://eu1-makers-registry.3dexperience.3ds.com'
 # export SW_PREFIX='/Volumes/SWWine/prefix-11.16'
 # Optional: use local Windows fonts instead of downloading Segoe UI.
 # export SW_WINDOWS_FONTS_DIR='/path/to/directory/with/segoeui.ttf'
-# Optional: open the sign-in page in its own window instead of inside the 3DEXPERIENCE dialog.
+# Optional: sign-in opens inside the 3DEXPERIENCE dialog by default. To open it in its own
+# window instead, set this and run the Wine update.
 # export SW_EMBEDDED_SIGNIN=0
 # Optional: use Wine's file dialogs instead of the macOS open and save panel.
 # export SW_MAC_FILE_PANEL=0
