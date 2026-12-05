@@ -67,15 +67,18 @@ install_clr_loader() {
     shasum -a 256 -c -
   # The package is a Windows self-extractor; its netfx_Core cabinet holds both loaders.
   unpack="$(mktemp -d "$WINEPREFIX/drive_c/dotnet40-unpack.XXXXXX")"
-  wine "$archive" "/x:C:\\${unpack:t}" /q > "$LOG/dotnet40-unpack.log" 2>&1
-  wineserver -w
-  cabextract -q -d "$unpack/loader" -F '_003_mscoree_dll_*' "$unpack/netfx_Core.mzz" 2>/dev/null
-  for file folder in amd64 system32 x86 syswow64; do
-    [[ -f "$unpack/loader/_003_mscoree_dll_$file" ]] || { print -u2 'No CLR loader in the .NET 4.0 package.'; return 1; }
-    cp "$unpack/loader/_003_mscoree_dll_$file" "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll.new"
-    mv "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll.new" "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll"
-  done
-  /bin/rm -rf -- "$unpack"
+  {
+    wine "$archive" "/x:C:\\${unpack:t}" /q > "$LOG/dotnet40-unpack.log" 2>&1
+    wineserver -w
+    cabextract -q -d "$unpack/loader" -F '_003_mscoree_dll_*' "$unpack/netfx_Core.mzz" 2>/dev/null
+    for file folder in amd64 system32 x86 syswow64; do
+      [[ -f "$unpack/loader/_003_mscoree_dll_$file" ]] || { print -u2 'No CLR loader in the .NET 4.0 package.'; return 1; }
+      cp "$unpack/loader/_003_mscoree_dll_$file" "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll.new"
+      mv "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll.new" "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll"
+    done
+  } always {
+    /bin/rm -rf -- "$unpack"
+  }
 }
 
 # Create the prefix once, so the lanes don't both initialise it.

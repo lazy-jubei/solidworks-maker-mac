@@ -61,6 +61,8 @@ install_text='1. In the Chrome window, sign in to your SolidWorks Maker account.
 background_programs=(services winedevice svchost plugplay rpcss explorer conhost start wineboot
   rundll32 winemenubuilder mscorsvw ngen microsoftedgeupdate msedgewebview2 tabtip
   3dexperiencelauncher 3dexperiencelaunchersystray
+  # This installer's own helper (it answers the Launcher's trust prompt).
+  confirmdialog
   # Auto-start prefix services (system.reg Type 0x10, Start 2) that outlive the vendor
   # installer; without them the installer_programs wait would never drain.
   fnplicensingservice64 swvisualize.queue.server)

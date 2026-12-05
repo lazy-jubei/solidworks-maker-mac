@@ -62,6 +62,12 @@ PLIST
     fi
     codesign --force --sign - "$app" >/dev/null 2>&1 || true
   fi
+  # One window per install: bring an open one forward instead of starting another. Other
+  # installs share the bundle identifier, so a new window still needs -n.
+  if pgrep -qf -- "^$bin( |\$)"; then
+    open "$app"
+    return 0
+  fi
   if [[ -n "${SW_UPDATE_SOURCE:-}" ]]; then
     # The downloaded sources are temporary: keep the bootstrap alive until this
     # window closes, and pass the source explicitly (LaunchServices drops env).

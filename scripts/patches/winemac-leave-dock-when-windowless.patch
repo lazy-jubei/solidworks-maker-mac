@@ -9,7 +9,7 @@
  
      - (BOOL) registerEventQueue:(WineEventQueue*)queue;
 --- a/dlls/winemac.drv/cocoa_app.m	2026-12-05 03:52:52
-+++ b/dlls/winemac.drv/cocoa_app.m	2026-12-05 03:53:01
++++ b/dlls/winemac.drv/cocoa_app.m	2026-12-05 04:19:24
 @@ -221,6 +221,30 @@
          [super dealloc];
      }
@@ -41,6 +41,19 @@
      - (void) transformProcessToForeground:(BOOL)activateIfTransformed
      {
          if ([NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
+@@ -236,8 +260,11 @@
+             if (activateIfTransformed)
+                 [self tryToActivateIgnoringOtherApps:YES];
+ 
+-            if (!enable_app_nap)
++            /* A program can leave the Dock and come back; one activity covers its lifetime. */
++            static BOOL began_activity;
++            if (!enable_app_nap && !began_activity)
+             {
++                began_activity = TRUE;
+                 [[[NSProcessInfo processInfo] beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep
+                                                                 reason:@"Running Windows program"] retain]; // intentional leak
+             }
 --- a/dlls/winemac.drv/cocoa_window.m	2026-12-05 03:52:52
 +++ b/dlls/winemac.drv/cocoa_window.m	2026-12-05 03:53:01
 @@ -2158,6 +2158,7 @@
