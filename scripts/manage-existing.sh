@@ -14,7 +14,13 @@ if [[ "$installer_ui" == window ]]; then
 fi
 stage='choosing an update'
 trap 'rc=$?; if (( rc != 0 && rc != 130 )); then installer_failed "$stage"; fi' EXIT
-choice="$(installer_existing_choice)"
+# Offer Update or Reinstall only for a complete installation. Without one, go straight to the
+# page that finds its disk image or reinstalls, rather than saying "found" and then "not found".
+if zsh "$release_root/scripts/installation-complete.sh"; then
+  choice="$(installer_existing_choice)"
+else
+  choice=update-wine
+fi
 installer_stage components 'updating scripts and the Mac shortcut'
 lock="$ROOT/.sw-update-lock"
 mkdir "$lock" 2>/dev/null || { print -u2 'Another update is running.'; exit 1; }

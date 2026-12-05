@@ -160,6 +160,7 @@ exit 2
         shutil.copy2(ROOT / 'scripts' / name, dest)
     put(staged / 'scripts/09-mac-launcher.sh', '#!/bin/zsh\nprint refreshed >> "$BOOT_CALLS"\n', True)
     put(staged / 'scripts/update-wine.sh', '#!/bin/zsh\nprint wine >> "$BOOT_CALLS"\n', True)
+    put(staged / 'scripts/installation-complete.sh', '#!/bin/zsh\n[[ ! -e "$INCOMPLETE" ]]\n', True)
     put(staged / 'scripts/install-guided.sh', '#!/bin/zsh\nprint "reinstall:$SW_INSTALLER_REINSTALL" >> "$BOOT_CALLS"\n', True)
     put(managed / 'scripts/env.sh', '# old env\n')
     put(managed / 'keep.SLDPRT', 'CAD')
@@ -179,6 +180,14 @@ exit 2
         assert (managed / 'keep.SLDPRT').read_text() == 'CAD'
         assert '@@sw\texisting' in result.stderr
         assert not (managed / '.sw-update-lock').exists()
+    # Without a complete installation there is no Update/Reinstall question: it goes straight
+    # to the Wine step, whose page finds the disk image or reinstalls.
+    (base / 'incomplete').touch()
+    manage_env['INCOMPLETE'] = str(base / 'incomplete')
+    result = manager('')
+    assert result.returncode == 0 and boot_calls.read_text().splitlines() == ['refreshed', 'wine'], result.stderr
+    assert '@@sw\texisting' not in result.stderr
+    del manage_env['INCOMPLETE']
 
     # Exercise the real runtime orchestration with fake mutation stages. A running
     # prefix refusal must precede all builds/deployments; no reset stage is supplied.

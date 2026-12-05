@@ -167,10 +167,13 @@ end run' "$1" "${2:-Continue}" "$installer_title" >/dev/null
 
 # installer_notify <text>: a passing status note while a long step runs.
 installer_notify() {
-  print -r -- "$1"
+  # The window shows the note itself; printing it too would repeat it under the progress bar.
   if [[ "$installer_ui" == app ]]; then
     installer_emit notify "$1"
-  elif (( installer_gui )); then
+    return
+  fi
+  print -r -- "$1"
+  if (( installer_gui )); then
     installer_osascript 'on run argv
   display notification (item 1 of argv) with title (item 2 of argv)
 end run' "$1" "$installer_title" >/dev/null || true
