@@ -59,12 +59,11 @@ with TemporaryDirectory(prefix='sw-host-check-') as temporary:
         executable(volume / 'bin/winetricks', 'exit 0\n')
         cache = project / 'cache'
         cache.mkdir()
-        (cache / 'wine-staging-11.16-osx64.tar.xz').touch()
         fakebin = project / 'bin'
         fakebin.mkdir()
         executable(fakebin / 'sysctl', 'print 1\n' if host == 'arm64' else
                    ('print 0\n' if host == 'intel' else 'exit 1\n'))
-        executable(fakebin / 'curl', 'exit 0\n')
+        executable(fakebin / 'curl', 'print -u2 "Unexpected download for an installed runtime"\nexit 1\n')
         executable(fakebin / 'xattr', 'exit 0\n')
         executable(fakebin / 'codesign', 'exit 0\n')
         executable(fakebin / 'wine', 'print -r -- "${SW_REPORT_ARM64:-unset}" > "$HOST_TEST_RESULT"\n')

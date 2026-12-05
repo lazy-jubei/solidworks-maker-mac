@@ -3,10 +3,18 @@
 set -eu
 source "${0:A:h}/env.sh"
 python3 "${0:A:h}/tools/require-stopped.py" "$WINE_APP/Contents/Resources/wine/bin/wineserver"
-TAR="$CACHE/${WINE_URL:t}"
-[[ -f "$TAR" ]] || { curl --proto '=https' -fL -o "$TAR.part" "$WINE_URL"; mv "$TAR.part" "$TAR"; }
-shasum -a 256 "$TAR" | tee "$CACHE/${WINE_URL:t}.sha256"
 if [[ ! -d "$WINE_APP" ]]; then
+  # Keep using the old cache filename. Gcenx renamed the upstream asset
+  # without changing its contents.
+  TAR="$CACHE/wine-$WINE_FLAVOR-$WINE_VERSION-osx64.tar.xz"
+  if [[ ! -f "$TAR" ]]; then
+    curl --proto '=https' -fL -o "$TAR.part" "$WINE_URL" || {
+      print -u2 -- "Failed to download the Wine runtime from $WINE_URL"
+      exit 1
+    }
+    mv "$TAR.part" "$TAR"
+  fi
+  shasum -a 256 "$TAR" | tee "$TAR.sha256"
   mkdir -p "${WINE_APP:h}"
   tar -xJf "$TAR" -C "${WINE_APP:h}"
 fi
