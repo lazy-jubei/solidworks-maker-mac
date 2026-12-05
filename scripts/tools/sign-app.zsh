@@ -15,12 +15,12 @@ adhoc() {
 [[ "${SW_ADHOC_SIGNING:-0}" == 1 ]] && { adhoc; exit; }
 
 create_identity() {
-  local work password
+  local work unlock_key
   mkdir -p "$dir" && chmod 700 "$dir" || return 1
-  rm -f -- "$keychain" "$dir/password" "$dir/identity"
+  rm -f -- "$keychain" "$dir/unlock-key" "$dir/identity"
   work="$(mktemp -d "$dir/.create.XXXXXX")" || return 1
   {
-    password="$(/usr/bin/openssl rand -hex 24)" || return 1
+    unlock_key="$(/usr/bin/openssl rand -hex 24)" || return 1
     cat > "$work/req.cnf" <<'CNF'
 [req]
 distinguished_name = dn
@@ -36,26 +36,26 @@ CNF
     /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -config "$work/req.cnf" \
       -keyout "$work/key.pem" -out "$work/cert.pem" >/dev/null 2>&1 || return 1
     /usr/bin/openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" \
-      -out "$work/identity.p12" -passout "pass:$password" >/dev/null 2>&1 || return 1
-    security create-keychain -p "$password" "$keychain" || return 1
+      -out "$work/identity.p12" -passout "pass:$unlock_key" >/dev/null 2>&1 || return 1
+    security create-keychain -p "$unlock_key" "$keychain" || return 1
     security set-keychain-settings "$keychain" || return 1
-    security unlock-keychain -p "$password" "$keychain" || return 1
-    security import "$work/identity.p12" -k "$keychain" -P "$password" -T /usr/bin/codesign >/dev/null || return 1
+    security unlock-keychain -p "$unlock_key" "$keychain" || return 1
+    security import "$work/identity.p12" -k "$keychain" -P "$unlock_key" -T /usr/bin/codesign >/dev/null || return 1
     # Lets codesign use the key without a keychain access prompt.
-    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null || return 1
+    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$unlock_key" "$keychain" >/dev/null || return 1
     security find-certificate -Z "$keychain" | awk '/^SHA-1 hash:/ {print $3; exit}' > "$dir/identity" || return 1
     [[ -s "$dir/identity" ]] || return 1
-    (umask 077; print -r -- "$password" > "$dir/password")
+    (umask 077; print -r -- "$unlock_key" > "$dir/unlock-key")
   } always {
     rm -rf -- "$work"
   }
 }
 
 sign_with_identity() {
-  local identity password line
+  local identity unlock_key line
   local -a original
-  identity="$(<"$dir/identity")" && password="$(<"$dir/password")" || return 1
-  security unlock-keychain -p "$password" "$keychain" 2>/dev/null || return 1
+  identity="$(<"$dir/identity")" && unlock_key="$(<"$dir/unlock-key")" || return 1
+  security unlock-keychain -p "$unlock_key" "$keychain" 2>/dev/null || return 1
   # codesign only finds identities in keychains on the search list; add this one just for
   # the signature, then put the list back as it was.
   security list-keychains -d user | while IFS= read -r line; do
@@ -70,7 +70,7 @@ sign_with_identity() {
   }
 }
 
-if [[ ! -f "$keychain" || ! -s "$dir/identity" || ! -s "$dir/password" ]]; then
+if [[ ! -f "$keychain" || ! -s "$dir/identity" || ! -s "$dir/unlock-key" ]]; then
   create_identity 2>/dev/null || { adhoc; exit; }
 fi
 sign_with_identity 2>/dev/null || adhoc
