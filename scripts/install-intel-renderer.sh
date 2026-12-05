@@ -40,7 +40,11 @@ fi
 python3 "$ROOT/scripts/tools/require-stopped.py" "$server"
 build="${SW_BUILD:-$VOL/build}"
 key=$(cat "$ROOT/scripts/build-intel-renderer.sh" "$ROOT"/scripts/patches/winemetalgl-*.patch | shasum -a 256 | cut -d ' ' -f 1)
-artifact="$build/intel-renderer-$key"
+# Build the host libraries on the Mac. macOS can reject ad hoc-signed native
+# libraries when dyld loads them from a quarantined disk-image mount.
+renderer_root="$HOME/Library/Application Support/SolidWorksWine/renderers.noindex"
+mkdir -p "$renderer_root"
+artifact="$renderer_root/intel-renderer-$key"
 if [[ ! -d "$artifact/wine-module" ]]; then
     source "$ROOT/scripts/tools/macports.sh"
     if ! command -v cmake >/dev/null || ! command -v ninja >/dev/null; then

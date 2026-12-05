@@ -50,7 +50,7 @@ class Installation:
                                   'SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS')
         self.directory = self.prefix / '.sw-intel-renderer'
         self.state_file = self.directory / 'state.json'
-        self.package = self.directory / 'wine-module'
+        self.legacy_package = self.directory / 'wine-module'
 
     @staticmethod
     def registry(key, name, kind, action, value=None):
@@ -99,15 +99,17 @@ class Installation:
         state = self.state()
         if not state or not state['active']:
             raise ValueError('WineMetalGL setup is incomplete')
-        manifest = read_manifest(self.package)
+        package = Path(state['package']) if 'package' in state else self.legacy_package
+        manifest = read_manifest(package)
         if manifest != state['manifest']:
             raise ValueError('Installed WineMetalGL package has changed')
         self.check_targets(manifest)
         if not all((self.cad / name).is_file() for name in APP_FILES):
             raise ValueError('SolidWorks is missing a WineMetalGL DLL')
-        print(self.package)
+        print(package)
 
     def enable(self, package):
+        package = package.resolve(strict=True)
         if not (self.cad / 'sldworks.exe').is_file():
             raise ValueError('SolidWorks must be installed before enabling WineMetalGL')
         manifest = read_manifest(package)
@@ -131,22 +133,15 @@ class Installation:
             if current not in (state['previous'][app], value):
                 raise ValueError(f'The OpenGL override for {app} changed outside the installer')
         state['active'] = False
+        state['package'] = str(package)
         self.save_state(state)
-        try:
-            installed = read_manifest(self.package)
-        except (OSError, ValueError):
-            installed = None
-        if installed != manifest:
-            if self.package.exists():
-                shutil.rmtree(self.package)
-            shutil.copytree(package, self.package)
         for app, value in OVERRIDES.items():
             self.override(app, 'add', value)
         for filename, name in APP_FILES.items():
             target = self.cad / filename
             with tempfile.TemporaryDirectory(dir=self.cad) as directory:
                 temporary = Path(directory) / filename
-                shutil.copy2(self.package / name, temporary)
+                shutil.copy2(package / name, temporary)
                 temporary.replace(target)
         if not state.get('pipeline_initialized'):
             self.pipeline('add', '0x1')
