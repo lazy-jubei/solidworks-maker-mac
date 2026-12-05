@@ -78,11 +78,11 @@ if [[ ! -f "$OBJ/Makefile" || ! -f "$OBJ/freetype-include/ft2build.h" ]] ||
   fi
   echo "$FREETYPE_SHA  $FREETYPE_ARCHIVE" | shasum -a 256 -c -
   tar -xJf "$FREETYPE_ARCHIVE" -C "$BUILD" "freetype-$FREETYPE_VERSION/include"
-  # Wine's configure splits its compiler flags on spaces, including quoted paths.
+  # Wine's configure splits its compiler flags and source paths on spaces.
   ln -sfn "$BUILD/freetype-$FREETYPE_VERSION/include" "$OBJ/freetype-include"
   ( cd "$OBJ" && sw_native_build env CC="/usr/bin/clang -arch x86_64" CXX="/usr/bin/clang++ -arch x86_64" \
       FREETYPE_CFLAGS="-Ifreetype-include" \
-      ac_cv_lib_soname_freetype="$FREETYPE_SONAME" "$SRC/configure" \
+      ac_cv_lib_soname_freetype="$FREETYPE_SONAME" "../${SRC:t}/configure" \
       --build=x86_64-apple-darwin --enable-archs=i386,x86_64 --with-mingw --disable-tests \
       --without-x --with-freetype --without-gnutls --without-gstreamer --without-sdl \
       --without-vulkan --without-opencl --without-pcap --without-pcsclite --without-cups \
