@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check CPU-specific setup and launch decisions using isolated fake Wine binaries."""
+import hashlib
 import os
 from pathlib import Path
 import runpy
@@ -87,5 +88,22 @@ with TemporaryDirectory(prefix='sw-host-check-') as temporary:
                                 capture_output=True, text=True)
         assert launch.returncode == 0, launch.stderr
         assert result_file.read_text().strip() == '1'
+
+    # Starter windows need a writable temp directory before the image exists.
+    # Keep selecting previously activated runtimes while shortening new paths.
+    support = Path(temporary) / 'native support'
+    missing_volume = Path(temporary) / 'not mounted'
+    new_prefix = missing_volume / 'prefix'
+    key = hashlib.sha256(str(new_prefix.resolve()).encode()).hexdigest()
+    selection_env = dict(os.environ, SW_CONFIG_FILE='/dev/null', SW_LOCAL_SUPPORT=str(support),
+                         SW_VOL=str(missing_volume), SW_PREFIX=str(new_prefix))
+    command = ['zsh', '-c', 'source "$1"; print -r -- "$TMPDIR" "$SW_LOCAL_WINE_DIR"',
+               'zsh', str(root / 'scripts/env.sh')]
+    old_layout = support / 'runtime.noindex' / key / 'wine-staging-11.16'
+    new_layout = support / 'runtime.noindex' / key[:24] / 'wine-staging-11.16'
+    assert subprocess.check_output(command, env=selection_env, text=True).strip() == f'/private/tmp {new_layout}'
+    old_layout.mkdir(parents=True)
+    (old_layout / '.ready').touch()
+    assert subprocess.check_output(command, env=selection_env, text=True).strip() == f'/private/tmp {old_layout}'
 
 print('Passed: physical Apple Silicon, Intel and missing ARM sysctl; Rosetta-only patch selection and ARM64 host reporting at launch on every host. No Wine or CAD executed.')

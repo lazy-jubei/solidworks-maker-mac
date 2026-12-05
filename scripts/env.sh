@@ -7,7 +7,7 @@ CACHE="$ROOT/cache"                       # downloads, on the share
 IMAGE="${SW_IMAGE:-$ROOT/swwine.sparsebundle}"  # holds Wine + prefix, on the share
 IMAGE_SIZE="200g"
 VOL="${SW_VOL:-/Volumes/SWWine}"
-SW_LOCAL_SUPPORT="$HOME/Library/Application Support/SolidWorksWine"
+SW_LOCAL_SUPPORT="${SW_LOCAL_SUPPORT:-$HOME/Library/Application Support/SolidWorksWine}"
 # Tools built for this project (the installer window, sign-in helpers).
 sw_project_key="$(print -rn -- "${ROOT:A}" | /usr/bin/shasum -a 256)"
 export SW_TOOLS="${SW_TOOLS:-$SW_LOCAL_SUPPORT/tools.noindex/${sw_project_key%% *}}"
@@ -31,7 +31,14 @@ export WINEPREFIX="${SW_PREFIX:-$VOL/prefix-$WINE_VERSION}"
 # Native compilers and generated build tools need to execute from the Mac's local disk.
 sw_prefix_key="$(print -rn -- "${WINEPREFIX:A}" | /usr/bin/shasum -a 256)"
 SW_BUILD_DIR="${SW_BUILD:-$SW_LOCAL_SUPPORT/build.noindex/${sw_prefix_key%% *}}"
-SW_LOCAL_WINE_DIR="$SW_LOCAL_SUPPORT/runtime.noindex/${sw_prefix_key%% *}/wine-$WINE_FLAVOR-$WINE_VERSION"
+sw_prefix_key="${sw_prefix_key%% *}"
+sw_runtime_root="$SW_LOCAL_SUPPORT/runtime.noindex"
+sw_runtime_version="wine-$WINE_FLAVOR-$WINE_VERSION"
+# Wine's initial INF setup truncates its command line at MAX_PATH.
+SW_LOCAL_WINE_DIR="$sw_runtime_root/${sw_prefix_key[1,24]}/$sw_runtime_version"
+if [[ -f "$sw_runtime_root/$sw_prefix_key/$sw_runtime_version/.ready" ]]; then
+  SW_LOCAL_WINE_DIR="$sw_runtime_root/$sw_prefix_key/$sw_runtime_version"
+fi
 SW_LEGACY_WINE_APP="$VOL/wine-$WINE_FLAVOR-$WINE_VERSION/Wine Staging.app"
 if [[ "${SW_PREPARE_LOCAL_WINE:-0}" == 1 || -f "$SW_LOCAL_WINE_DIR/.ready" ]]; then
   export WINE_APP="$SW_LOCAL_WINE_DIR/Wine Staging.app"
@@ -45,7 +52,11 @@ else
 fi
 export W_CACHE="$CACHE/winetricks"        # winetricks must not fill the local disk
 export XDG_CACHE_HOME="$CACHE/xdg"
-export TMPDIR="$VOL/tmp"
+if [[ -d "$VOL/tmp" ]]; then
+  export TMPDIR="$VOL/tmp"
+else
+  export TMPDIR=/private/tmp
+fi
 export PATH="$WINE_APP/Contents/Resources/wine/bin:$SW_WINE_BIN:/opt/local/bin:$PATH:$SW_TOOLS/bin"
 export WINEDEBUG="${WINEDEBUG:--all}"
 

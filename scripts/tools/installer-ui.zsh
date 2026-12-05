@@ -67,7 +67,7 @@ PLIST
     # window closes, and pass the source explicitly (LaunchServices drops env).
     open -n -W "$app" --args --root "$ROOT" --update-source "$SW_UPDATE_SOURCE"
   else
-    open "$app" --args --root "$ROOT"
+    open -n "$app" --args --root "$ROOT"
   fi
 }
 
