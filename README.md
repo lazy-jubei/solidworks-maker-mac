@@ -24,7 +24,7 @@ Run the [install command](#install) again and click **Update**. Your SOLIDWORKS 
 settings and CAD files are kept.
 
 To update Wine and graphics too, quit SOLIDWORKS first and select **Also update Wine patches
-and browser graphics**.
+and browser graphics**. Include this option if macOS reported “winemetalgl.so Not Opened.”
 
 ## Details
 

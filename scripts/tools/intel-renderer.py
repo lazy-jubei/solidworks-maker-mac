@@ -50,7 +50,6 @@ class Installation:
                                   'SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS')
         self.directory = self.prefix / '.sw-intel-renderer'
         self.state_file = self.directory / 'state.json'
-        self.legacy_package = self.directory / 'wine-module'
 
     @staticmethod
     def registry(key, name, kind, action, value=None):
@@ -99,7 +98,9 @@ class Installation:
         state = self.state()
         if not state or not state['active']:
             raise ValueError('WineMetalGL setup is incomplete')
-        package = Path(state['package']) if 'package' in state else self.legacy_package
+        if 'package' not in state:
+            raise ValueError('WineMetalGL needs to be rebuilt on local storage')
+        package = Path(state['package'])
         manifest = read_manifest(package)
         if manifest != state['manifest']:
             raise ValueError('Installed WineMetalGL package has changed')
@@ -190,4 +191,4 @@ if __name__ == '__main__':
         else:
             raise ValueError(f'Unknown WineMetalGL operation {mode}')
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        sys.exit(f'{error}. Use the installer window to update Wine or disable its experimental Intel renderer.')
+        sys.exit(f'{error}. Run the installer and select “Also update Wine patches and browser graphics”.')

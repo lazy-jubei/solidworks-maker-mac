@@ -539,6 +539,8 @@ struct PageView: View {
                 paragraph("Update the scripts and Mac shortcut. If SolidWorks is already installed, your settings and CAD files stay in place.")
                 Toggle("Also update Wine patches and browser graphics", isOn: $installer.includeWine)
                     .padding(.top, 8)
+                paragraph("Include Wine if macOS reported “winemetalgl.so Not Opened.”")
+                    .foregroundStyle(.secondary)
                 if installer.includeWine {
                     paragraph("Quit SolidWorks and Wine before continuing. This can take several minutes.")
                         .foregroundStyle(.secondary)
