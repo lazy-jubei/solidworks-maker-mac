@@ -50,8 +50,32 @@ install_dotnet() {
     print -u2 'The .NET 4.8 installer did not register a complete runtime. See logs/dotnet48-direct.log.'
     return 1
   fi
-  # A direct 4.8 install relies on the system CLR loader if it didn't deploy one.
+  # A direct 4.8 install expects Windows to provide the CLR loader (mscoree.dll). Wine's builtin
+  # one can't start this runtime (csc fails with CS0007), so take Microsoft's from .NET 4.0.
+  install_clr_loader
   wine reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /t REG_SZ /d native,builtin /f
+  if ! wine 'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /help > "$LOG/dotnet48-csc.log" 2>&1; then
+    print -u2 'The .NET compiler cannot start after the .NET 4.8 install. See logs/dotnet48-csc.log.'
+    return 1
+  fi
+}
+
+install_clr_loader() {
+  local archive="$W_CACHE/dotnet40/dotNetFx40_Full_x86_x64.exe" unpack
+  [[ -f "$archive" ]] || { print -u2 "Missing $archive (winetricks dotnet40 download)"; return 1; }
+  printf '%s  %s\n' 65e064258f2e418816b304f646ff9e87af101e4c9552ab064bb74d281c38659f "$archive" |
+    shasum -a 256 -c -
+  # The package is a Windows self-extractor; its netfx_Core cabinet holds both loaders.
+  unpack="$(mktemp -d "$WINEPREFIX/drive_c/dotnet40-unpack.XXXXXX")"
+  wine "$archive" "/x:C:\\${unpack:t}" /q > "$LOG/dotnet40-unpack.log" 2>&1
+  wineserver -w
+  cabextract -q -d "$unpack/loader" -F '_003_mscoree_dll_*' "$unpack/netfx_Core.mzz" 2>/dev/null
+  for file folder in amd64 system32 x86 syswow64; do
+    [[ -f "$unpack/loader/_003_mscoree_dll_$file" ]] || { print -u2 'No CLR loader in the .NET 4.0 package.'; return 1; }
+    cp "$unpack/loader/_003_mscoree_dll_$file" "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll.new"
+    mv "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll.new" "$WINEPREFIX/drive_c/windows/$folder/mscoree.dll"
+  done
+  /bin/rm -rf -- "$unpack"
 }
 
 # Create the prefix once, so the lanes don't both initialise it.
