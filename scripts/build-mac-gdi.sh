@@ -62,6 +62,10 @@ grep -q performPendingTooltipOrder "$SRC/dlls/winemac.drv/cocoa_window.m" \
 # 3DEXPERIENCE hotfix installer), and a window hidden mid-restore came back on screen.
 grep -q orderedOutForWine "$SRC/dlls/winemac.drv/cocoa_window.h" \
   || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/winemac-restore-during-minimize.patch"
+# A Windows program leaves the Dock once it has no visible or minimized windows, so installers
+# and helpers that briefly showed a window don't leave a row of icons behind.
+grep -q leaveDockIfWindowless "$SRC/dlls/winemac.drv/cocoa_app.m" \
+  || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/winemac-leave-dock-when-windowless.patch"
 # SOLIDWORKS uses a custom window class for its status-bar warning balloon.
 grep -q swBalloonTip "$SRC/dlls/winemac.drv/window.c" \
   || patch -d "$SRC" -p1 -s -N < "$ROOT/scripts/patches/winemac-solidworks-balloon-first-paint.patch"

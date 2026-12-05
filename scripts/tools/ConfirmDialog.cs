@@ -1,10 +1,12 @@
 // Clicks one button of a dialog, only if the dialog's text contains an expected string.
 // Lets a dialog be answered remotely, without weakening what it checks.
 // Usage: ConfirmDialog.exe <window title> <required text> <button caption>
+// A required text starting with "re:" is a regular expression the dialog text must match.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 class ConfirmDialog
 {
@@ -43,7 +45,7 @@ class ConfirmDialog
             foreach (var c in children)
             {
                 Console.WriteLine("child: " + c.Value.Replace("\r", " ").Replace("\n", " "));
-                if (c.Value.Contains(args[1])) found = true;
+                if (args[1].StartsWith("re:") ? Regex.IsMatch(c.Value, args[1].Substring(3)) : c.Value.Contains(args[1])) found = true;
                 if (c.Value.Replace("&", "") == args[2]) button = c.Key;
             }
             if (!found || button == IntPtr.Zero) continue;

@@ -1,0 +1,53 @@
+--- a/dlls/winemac.drv/cocoa_app.h	2026-12-05 03:52:52
++++ b/dlls/winemac.drv/cocoa_app.h	2026-12-05 03:53:01
+@@ -109,6 +109,7 @@
+     + (WineApplicationController*) sharedController;
+ 
+     - (void) transformProcessToForeground:(BOOL)activateIfTransformed;
++    - (void) scheduleDockPresenceCheck;
+     - (void) tryToActivateIgnoringOtherApps:(BOOL)ignore;
+ 
+     - (BOOL) registerEventQueue:(WineEventQueue*)queue;
+--- a/dlls/winemac.drv/cocoa_app.m	2026-12-05 03:52:52
++++ b/dlls/winemac.drv/cocoa_app.m	2026-12-05 03:53:01
+@@ -221,6 +221,30 @@
+         [super dealloc];
+     }
+ 
++    /* A Windows program becomes a regular app (with a Dock icon) when it first shows a window.
++       Leave the Dock again once it has no visible or minimized windows, so installers and
++       background helpers that briefly show a window don't each keep an icon there. */
++    - (void) scheduleDockPresenceCheck
++    {
++        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(leaveDockIfWindowless) object:nil];
++        [self performSelector:@selector(leaveDockIfWindowless) withObject:nil afterDelay:1.0
++                      inModes:@[NSRunLoopCommonModes]];
++    }
++
++    - (void) leaveDockIfWindowless
++    {
++        if ([NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
++            return;
++        if (displaysCapturedForFullscreen || [originalDisplayModes count])
++            return;
++        for (NSWindow* window in [NSApp windows])
++        {
++            if ([window isKindOfClass:[WineWindow class]] && ([window isVisible] || [window isMiniaturized]))
++                return;
++        }
++        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
++    }
++
+     - (void) transformProcessToForeground:(BOOL)activateIfTransformed
+     {
+         if ([NSApp activationPolicy] != NSApplicationActivationPolicyRegular)
+--- a/dlls/winemac.drv/cocoa_window.m	2026-12-05 03:52:52
++++ b/dlls/winemac.drv/cocoa_window.m	2026-12-05 03:53:01
+@@ -2158,6 +2158,7 @@
+         [self checkWineDisplayLink];
+         [self setBackgroundColor:[NSColor clearColor]];
+         [self setOpaque:NO];
++        [controller scheduleDockPresenceCheck];
+         drawnSinceShown = NO;
+         savedVisibleState = FALSE;
+         if (wasVisible && wasOnActiveSpace && fullscreen)

@@ -19,6 +19,7 @@ if [[ "$installer_ui" != app ]]; then
   exec </dev/tty
 fi
 stage='starting'
+trust_watcher=''
 dashboard=''
 wine_started=0
 shortcut="$WINEPREFIX/drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk"
@@ -54,7 +55,7 @@ stop_wine() {
   if (( wine_started )); then wineserver -k 2>/dev/null || true; wine_started=0; fi
 }
 install_text='1. In the Chrome window, sign in to your SolidWorks Maker account.
-2. Click Install SolidWorks. If asked to trust the site, click Allow.
+2. Click Install SolidWorks. If Chrome asks to allow access to the Launcher, click Allow.
 3. Follow the SolidWorks installer when it opens.'
 # Windows programs that run in the background of any prefix, never the SOLIDWORKS installer.
 background_programs=(services winedevice svchost plugplay rpcss explorer conhost start wineboot
@@ -82,13 +83,24 @@ launcher_requests() {
   if (( ! ${#files} )); then print 0; return; fi
   cat -- "${files[@]}" < /dev/null 2>/dev/null | grep -c 'Request caught with URL' || true
 }
+# Clicking Install SolidWorks makes the Launcher ask whether to trust the platform's server.
+# Answer Always, but only for the Launcher's own trust prompt naming a 3dexperience.3ds.com
+# server (the host can't contain another dot, so a look-alike URL doesn't match).
+launcher_trust_pattern='re:trusted third party\.\s+https://[a-z0-9-]+\.3dexperience\.3ds\.com(/\S*)?\s+Please confirm'
+watch_launcher_trust() {
+  while true; do
+    wine "$VOL/tools/ConfirmDialog.exe" '3DEXPERIENCE Launcher' "$launcher_trust_pattern" Always \
+      < /dev/null 2>/dev/null | grep '^clicked' >> "$ROOT/logs/launcher-trust.log" || true
+    sleep "${SW_WATCH_INTERVAL:-3}"
+  done
+}
 # App mode: two steps the script follows by itself, with no Continue button. "Start from
 # Chrome" waits for the dashboard to start the SOLIDWORKS installer; "Install SOLIDWORKS"
 # lasts while the installer runs, and ends once SOLIDWORKS is installed and it has closed.
 await_solidworks_app() {
   local start_title='Install SolidWorks from Chrome'
   local start_text='1. In the Chrome window, sign in to your SolidWorks Maker account.
-2. Click Install SolidWorks. If asked to trust the site, click Allow.
+2. Click Install SolidWorks. If Chrome asks to allow access to the Launcher, click Allow.
 
 This step continues on its own when the installer opens.'
   local phase=start found program requests0 requests noted=0 gone=0
@@ -131,7 +143,7 @@ This step continues on its own when the installer is done." "Running $program"
     sleep "${SW_WATCH_INTERVAL:-3}"
   done
 }
-trap 'rc=$?; close_dashboard; if (( rc != 0 )); then stop_wine; fi; if (( rc != 0 && rc != 130 )); then installer_failed "$stage"; fi' EXIT
+trap 'rc=$?; if [[ -n "$trust_watcher" ]]; then kill "$trust_watcher" 2>/dev/null || true; fi; close_dashboard; if (( rc != 0 )); then stop_wine; fi; if (( rc != 0 && rc != 130 )); then installer_failed "$stage"; fi' EXIT
 trap 'exit 130' HUP INT TERM
 
 # Every run installs into a new Wine prefix: the previous one is deleted first. The Wine
@@ -223,6 +235,8 @@ if [[ ! -f "$shortcut" ]]; then
   # stop Wine, so start its services (wineboot) before sending anyone to the dashboard.
   installer_stage start 'starting the Launcher'
   wine wineboot > "$ROOT/logs/launcher-service.log" 2>&1
+  watch_launcher_trust &
+  trust_watcher=$!
   if [[ "$installer_ui" == app ]]; then
     await_solidworks_app
   else
@@ -235,6 +249,8 @@ if [[ ! -f "$shortcut" ]]; then
 $install_text" 'Continue' 'Install SolidWorks' "$shortcut"
     done
   fi
+  kill "$trust_watcher" 2>/dev/null || true
+  trust_watcher=''
 fi
 close_dashboard
 # The initial graphics step prepares WebView2 before the vendor CAD files exist.
