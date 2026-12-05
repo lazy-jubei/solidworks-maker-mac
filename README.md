@@ -21,10 +21,8 @@ Sign in to your SolidWorks Maker account in the Chrome window that opens and dow
 ## Update
 
 Run the [install command](#install) again and click **Update**. Your SOLIDWORKS installation,
-settings and CAD files are kept.
-
-To update Wine and graphics too, quit SOLIDWORKS first and select **Also update Wine patches
-and browser graphics**. Include this option if macOS blocked WineMetalGL or the Clang wrapper.
+settings and CAD files are kept. Quit SOLIDWORKS first: the update also rebuilds the Wine
+patches and browser graphics.
 
 ## Details
 

@@ -252,7 +252,8 @@ fi
         assert code == 0 and sentinel.read_text() == 'preserve CAD', events
         assert [e[0] for e in events].count('existing') == 1
         assert not any(e[0] in ('url', 'msi') for e in events)
-        assert calls.read_text().splitlines() == ['01-storage.sh', 'update:--update'] + (['update-wine'] if choice == 'update-wine' else [])
+        # Update always includes Wine patches and browser graphics.
+        assert calls.read_text().splitlines() == ['01-storage.sh', 'update:--update', 'update-wine']
     code, events = run_window(lambda fields: '@@quit' if fields[0] == 'existing' else None)
     assert code == 130 and calls.read_text().splitlines() == ['01-storage.sh']
     assert sentinel.read_text() == 'preserve CAD'

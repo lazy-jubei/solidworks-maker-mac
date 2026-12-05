@@ -191,4 +191,4 @@ if __name__ == '__main__':
         else:
             raise ValueError(f'Unknown WineMetalGL operation {mode}')
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        sys.exit(f'{error}. Run the installer and select “Also update Wine patches and browser graphics”.')
+        sys.exit(f'{error}. Quit SolidWorks, run the installer and click Update.')

@@ -171,7 +171,7 @@ exit 2
     result = manager('@@quit')
     assert result.returncode == 130 and not boot_calls.exists()
     assert (managed / 'scripts/env.sh').read_text() == '# old env\n'
-    for choice, expected in [('update', ['refreshed']), ('update-wine', ['refreshed','wine']),
+    for choice, expected in [('update', ['refreshed','wine']), ('update-wine', ['refreshed','wine']),
                              ('reinstall', ['refreshed','reinstall:1'])]:
         result = manager(choice)
         assert result.returncode == 0, result.stderr

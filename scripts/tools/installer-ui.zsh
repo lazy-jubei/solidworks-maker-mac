@@ -85,19 +85,19 @@ installer_existing_choice() {
     choice="$(installer_app_read)"
   elif (( installer_gui )); then
     choice="$(installer_osascript 'on run argv
-  set answer to display dialog "Existing setup files were found. Update keeps any SOLIDWORKS installation, settings and CAD files." with title "SolidWorks setup files found" buttons {"Quit", "Reinstall…", "Update"} default button 3 cancel button 1
+  set answer to display dialog "Existing setup files were found. Update keeps your SOLIDWORKS installation, settings and CAD files. Quit SolidWorks first." with title "SolidWorks setup files found" buttons {"Quit", "Reinstall…", "Update"} default button 3 cancel button 1
   if button returned of answer is "Reinstall…" then return "reinstall"
-  set answer to display dialog "Also update Wine patches and browser graphics? Quit SolidWorks and Wine first if you include them." with title "Update SolidWorks Maker" buttons {"Cancel", "Scripts Only", "Include Wine"} default button 2 cancel button 1
-  if button returned of answer is "Include Wine" then return "update-wine"
   return "update"
 end run')"
   else
     print -u2 'SolidWorks setup files found. Update keeps any existing installation, settings and CAD files.'
-    print -u2 'Choose: update (default), update-wine, reinstall, or quit.'
+    print -u2 'Quit SolidWorks first. Choose: update (default), reinstall, or quit.'
     read -r 'choice?Choice [update]: '
     choice="${choice:-update}"
   fi
-  case "$choice" in update|update-wine|reinstall) print -r -- "$choice" ;;
+  # An update always includes Wine patches and browser graphics, so it can't leave them behind.
+  case "$choice" in update|update-wine) print update-wine ;;
+    reinstall) print reinstall ;;
     quit|@@quit) exit 130 ;;
     *) print -u2 'Unknown update choice; nothing changed.'; return 2 ;;
   esac

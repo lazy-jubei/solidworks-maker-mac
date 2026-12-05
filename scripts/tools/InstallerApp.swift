@@ -96,7 +96,6 @@ final class Installer: ObservableObject {
     @Published var msiFound = false
     @Published var waitFound = false
     @Published var chromeRunning = false
-    @Published var includeWine = false
     @Published var updating = false
 
     let root: URL?
@@ -226,7 +225,6 @@ final class Installer: ObservableObject {
         func at(_ index: Int) -> String { index < fields.count ? fields[index] : "" }
         switch at(0) {
         case "existing":
-            includeWine = false
             updating = true
             page = .existing
         case "missing-installation":
@@ -536,15 +534,9 @@ struct PageView: View {
             switch installer.page {
             case .existing:
                 heading("SolidWorks setup files found")
-                paragraph("Update the scripts and Mac shortcut. If SolidWorks is already installed, your settings and CAD files stay in place.")
-                Toggle("Also update Wine patches and browser graphics", isOn: $installer.includeWine)
-                    .padding(.top, 8)
-                paragraph("Include Wine if macOS blocked WineMetalGL or the Clang wrapper.")
+                paragraph("Update the scripts, Wine patches, browser graphics and Mac shortcut. Your SolidWorks installation, settings and CAD files stay in place.")
+                paragraph("Quit SolidWorks before continuing. This can take several minutes.")
                     .foregroundStyle(.secondary)
-                if installer.includeWine {
-                    paragraph("Quit SolidWorks and Wine before continuing. This can take several minutes.")
-                        .foregroundStyle(.secondary)
-                }
             case let .missingInstallation(image):
                 heading("SolidWorks installation not found")
                 paragraph("The configured disk image was missing or did not contain a complete SOLIDWORKS installation.")
@@ -718,7 +710,7 @@ struct BottomBar: View {
             switch installer.page {
             case .existing:
                 Button("Reinstall…") { installer.reply("reinstall") }
-                primary("Update") { installer.reply(installer.includeWine ? "update-wine" : "update") }
+                primary("Update") { installer.reply("update-wine") }
             case .missingInstallation:
                 Button("Reinstall…") { installer.reply("@@reinstall") }
                 primary("Choose Existing Image…") { installer.chooseWineImage() }
