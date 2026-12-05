@@ -541,7 +541,7 @@ struct PageView: View {
             switch installer.page {
             case .existing:
                 heading("SolidWorks setup files found")
-                paragraph("Update the scripts, Wine patches, browser graphics and Mac shortcut. Your SolidWorks installation, settings and CAD files stay in place.")
+                paragraph("Update the installer, Wine and the SolidWorks app in Applications. Your SolidWorks installation, settings and CAD files stay in place.")
                 paragraph("Quit SolidWorks before continuing. This can take several minutes.")
                     .foregroundStyle(.secondary)
             case let .missingInstallation(image):

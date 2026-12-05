@@ -21,9 +21,10 @@ if zsh "$release_root/scripts/installation-complete.sh"; then
 else
   choice=update-wine
 fi
-installer_stage components 'updating scripts and the Mac shortcut'
+installer_stage components 'updating the installer and the SolidWorks app'
 lock="$ROOT/.sw-update-lock"
 mkdir "$lock" 2>/dev/null || { print -u2 'Another update is running.'; exit 1; }
+trap 'exit 143' TERM HUP INT
 trap 'rc=$?; rmdir "$lock"; if (( rc != 0 && rc != 130 )); then installer_failed "$stage"; fi' EXIT
 python3 "$release_root/scripts/tools/update-project.py" "$release_root" "$ROOT"
 zsh "$ROOT/scripts/09-mac-launcher.sh"

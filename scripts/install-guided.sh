@@ -165,7 +165,7 @@ if [[ -f "$shortcut" ]]; then
   if [[ "${SW_INSTALLER_REINSTALL:-0}" != 1 ]]; then
     choice="$(installer_existing_choice)"
     if [[ "$choice" != reinstall ]]; then
-      installer_stage components 'updating scripts and the Mac shortcut'
+      installer_stage components 'updating the installer and the SolidWorks app'
       SW_INSTALL_DIR="$ROOT" zsh "$ROOT/install.sh" --update
       if [[ "$choice" == update-wine ]]; then
         installer_stage components 'updating Wine patches and graphics'
