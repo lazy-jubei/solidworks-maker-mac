@@ -196,8 +196,9 @@ fi
     (desktop / 'SOLIDWORKS Design.lnk').unlink(missing_ok=True)
     env.pop('INSTALL_TEST_FAIL_STAGE')
     executable(scripts / 'open-dashboard.sh', 'print -r -- "browser:$1" >> "$INSTALL_TEST_CALLS"\n')
+    # Chrome closes once the Launcher is chosen; the pause lets the fake browser start first.
     executable(fakebin / 'osascript', '''script="$2"
-if [[ "$script" == *"choose file"* ]]; then print -r -- "dialog:launcher:$5" >> "$INSTALL_TEST_CALLS"; print -r -- "$INSTALL_TEST_MSI"
+if [[ "$script" == *"choose file"* ]]; then print -r -- "dialog:launcher:$5" >> "$INSTALL_TEST_CALLS"; sleep 1; print -r -- "$INSTALL_TEST_MSI"
 elif [[ "$script" == *"default answer"* ]]; then print -r -- "$5"
 elif [[ "$script" == *"display dialog"* ]]; then print -r -- "dialog:$5" >> "$INSTALL_TEST_CALLS"; print "button returned:$5"
 fi
