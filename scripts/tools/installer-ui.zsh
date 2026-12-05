@@ -60,7 +60,8 @@ PLIST
       print -u2 "The installer window could not be built (see $log); using dialogs instead."
       return 1
     fi
-    codesign --force --sign - "$app" >/dev/null 2>&1 || true
+    # A signature that stays the same lets macOS remember its privacy answers across rebuilds.
+    zsh "$installer_ui_dir/sign-app.zsh" "$app" || true
   fi
   # One window per install: bring an open one forward instead of starting another. Other
   # installs share the bundle identifier, so a new window still needs -n.

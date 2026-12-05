@@ -105,7 +105,8 @@ with (app/'Contents/Info.plist').open('wb') as out:
                   'NSDocumentsFolderUsageDescription':'SOLIDWORKS uses your Documents folder for models and templates.',
                   'NSNetworkVolumesUsageDescription':'SOLIDWORKS needs access to its Windows disk image.',
                   'NSRemovableVolumesUsageDescription':'SOLIDWORKS runs from its mounted Windows disk image.'},out)
-subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(app)], check=True)
+# A signature that stays the same lets macOS remember its privacy answers across rebuilds.
+subprocess.run(['/bin/zsh', str(scripts / 'tools/sign-app.zsh'), str(app)], check=True)
 subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(app)], check=True)
 # Replace the contents rather than the folder, so a Dock shortcut to it keeps working, and rename
 # an earlier release's app so that only one is left.
