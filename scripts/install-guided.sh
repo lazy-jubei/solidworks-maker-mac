@@ -201,7 +201,12 @@ installer_stage launcher 'waiting for the Launcher download'
 msi="$(installer_choose_msi)"
 mkdir -p "$CACHE/installers"
 destination="$CACHE/installers/3DEXPERIENCELauncher.msi"
-if [[ "${msi:A}" != "${destination:A}" ]]; then cp "$msi" "$destination"; fi
+if [[ "${msi:A}" != "${destination:A}" ]]; then
+  # Reading Downloads makes macOS ask once for this installer, and the copy waits on that prompt.
+  installer_stage launcher 'copying the Launcher'
+  installer_notify 'If macOS asks to allow access to your Downloads folder, click Allow.'
+  cp "$msi" "$destination"
+fi
 
 if [[ -e "$WINEPREFIX" ]]; then
   installer_stage wine 'removing the previous install'
