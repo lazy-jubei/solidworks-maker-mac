@@ -109,7 +109,13 @@ final class Installer: ObservableObject {
     private var failedStage: String?
     private var finishedText: String?
 
-    init(root: URL?, updateSource: URL? = nil) { self.root = root; self.updateSource = updateSource }
+    init(root: URL?, updateSource: URL? = nil) {
+        self.root = root
+        self.updateSource = updateSource
+        // Opened to update an existing install: show the update, not the install steps, even
+        // when it skips the Update/Reinstall question (no complete installation).
+        updating = updateSource != nil
+    }
 
     var finished: Bool { if case .finished = page { return true } else { return false } }
     var failed: Bool { if case .failed = page { return true } else { return false } }
