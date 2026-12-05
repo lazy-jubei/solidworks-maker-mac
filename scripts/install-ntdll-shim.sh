@@ -1,15 +1,15 @@
 #!/bin/zsh
 # Build swshim.dll and add forwarded exports to the stock Staging ntdll.dll.
-# Run with no Wine processes using this prefix (build-shell32.sh provides llvm-mingw).
+# Run with no Wine processes using this prefix.
 set -eu
 source "${0:A:h}/env.sh"
 python3 "${0:A:h}/tools/require-stopped.py" "$WINE_APP/Contents/Resources/wine/bin/wineserver"
 PATCHES="${0:A:h}/patches"
-LLVM="$VOL/build/llvm-mingw"
+mingw_bin="$(sw_mingw_bin)"
 LIBW="$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-windows"
 TMPOUT="$VOL/tmp/swshim.dll"
 
-"$LLVM/bin/x86_64-w64-mingw32-clang" -O2 -shared -nostdlib -Wl,-e,DllMainCRTStartup \
+"$mingw_bin/x86_64-w64-mingw32-clang" -O2 -shared -nostdlib -Wl,-e,DllMainCRTStartup \
     "$PATCHES/swshim.c" -lntdll -o "$TMPOUT"
 cp "$TMPOUT" "$WINEPREFIX/drive_c/windows/system32/swshim.dll"
 

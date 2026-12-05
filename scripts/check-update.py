@@ -191,15 +191,22 @@ exit 2
     image.mkdir()
     put(prefix / 'system.reg', 'registry')
     put(prefix / 'drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk')
+    cad_exe = prefix / 'drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS/sldworks.exe'
+    put(cad_exe)
     put(prefix / 'drive_c/models/keep.SLDPRT', 'CAD')
     calls = base / 'runtime-calls'
     modules = base / 'module-checks'
     env = dict(os.environ, UPDATE_TEST_CALLS=str(calls), UPDATE_TEST_MODULES=str(modules))
+    local_runtime = base / 'local-wine'
     variables = {'ROOT': project, 'VOL': volume, 'IMAGE': image, 'WINEPREFIX': prefix, 'WINE_APP': app,
+                 'SW_LEGACY_WINE_APP': app, 'SW_LOCAL_WINE_DIR': local_runtime,
                  'WINE_VERSION': '11.16', 'SW_CONFIG_FILE': project / 'config.local.zsh'}
     put(scripts / 'env.sh', ''.join(f'export {k}={shlex.quote(str(v))}\n' for k, v in variables.items()))
     put(app / 'Contents/Resources/wine/bin/wine', '#!/bin/zsh\nexit 0\n', True)
     put(app / 'Contents/Resources/wine/bin/wineserver', '#!/bin/zsh\nprint -r -- "stop:$1" >> "$UPDATE_TEST_CALLS"\n', True)
+    local_app = local_runtime / 'Wine Staging.app'
+    put(local_app / 'Contents/Resources/wine/bin/wineserver',
+        '#!/bin/zsh\nprint -r -- "stop:$1" >> "$UPDATE_TEST_CALLS"\n', True)
     stages = ['01-storage.sh', 'tools/check-setup-requirements.sh', '02-wine.sh',
               'build-shell32.sh', 'install-ntdll-shim.sh', 'build-mac-gdi.sh', 'build-button-capture.sh',
               'install-windows-fonts.sh', 'build-signin-tools.sh', 'install-dxmt.sh',
@@ -219,18 +226,22 @@ exit 2
         return subprocess.run(['zsh', str(scripts / 'update-wine.sh')], env=dict(env, **extra), capture_output=True, text=True)
     active = runtime(UPDATE_TEST_ACTIVE='1')
     assert active.returncode == 9 and calls.read_text().splitlines() == ['01-storage.sh']
+    failed = runtime(UPDATE_TEST_FAIL='install-dxmt.sh')
+    assert failed.returncode != 0 and calls.read_text().splitlines()[-2:] == ['stop:-k', 'stop:-w']
+    assert '06-settings.sh' not in calls.read_text()
+    assert not (local_runtime / '.ready').exists()
+    assert not (project / '.sw-update-lock').exists()
     result = runtime()
     assert result.returncode == 0, result.stderr
+    assert (local_runtime / '.ready').is_file()
     assert modules.read_text().splitlines() == ['checked']
     lines = calls.read_text().splitlines()
     assert [n for n in lines if not n.startswith('stop:')] == stages
     assert lines[lines.index('install-dxmt.sh')-2:lines.index('install-dxmt.sh')] == ['stop:-k', 'stop:-w']
     assert (prefix / 'drive_c/models/keep.SLDPRT').read_text() == 'CAD'
-    failed = runtime(UPDATE_TEST_FAIL='install-dxmt.sh')
-    assert failed.returncode != 0 and calls.read_text().splitlines()[-2:] == ['stop:-k', 'stop:-w']
-    assert '06-settings.sh' not in calls.read_text()
     assert not (project / '.sw-update-lock').exists()
-    shutil.rmtree(app)
+    # A stale shortcut is insufficient evidence of a usable installation.
+    cad_exe.unlink()
     mismatch = runtime()
     assert mismatch.returncode != 0 and calls.read_text().splitlines() == ['01-storage.sh']
     assert str(image) in mismatch.stderr and 'SW_IMAGE' in mismatch.stderr

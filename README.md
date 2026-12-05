@@ -24,13 +24,14 @@ Run the [install command](#install) again and click **Update**. Your SOLIDWORKS 
 settings and CAD files are kept.
 
 To update Wine and graphics too, quit SOLIDWORKS first and select **Also update Wine patches
-and browser graphics**. Include this option if macOS reported “winemetalgl.so Not Opened.”
+and browser graphics**. Include this option if macOS blocked WineMetalGL or the Clang wrapper.
 
 ## Details
 
 The installer builds a patched Wine 11.16, then opens the Makers dashboard in a separate Chrome
 so you can download SOLIDWORKS from Dassault Systèmes. It uses Apple's Command Line Tools and
 MacPorts, and asks for an administrator password if MacPorts isn't installed yet.
+Wine, its compiler and the dashboard browser run from local Application Support.
 
 If you force-quit SOLIDWORKS, its background processes are closed too, and you can open it
 again right away.

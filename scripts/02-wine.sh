@@ -3,23 +3,38 @@
 set -eu
 source "${0:A:h}/env.sh"
 python3 "${0:A:h}/tools/require-stopped.py" "$WINE_APP/Contents/Resources/wine/bin/wineserver"
-if [[ ! -d "$WINE_APP" ]]; then
+if [[ ! -x "$WINE_APP/Contents/Resources/wine/bin/wine" ]]; then
   # Keep using the old cache filename. Gcenx renamed the upstream asset
   # without changing its contents.
   TAR="$CACHE/wine-$WINE_FLAVOR-$WINE_VERSION-osx64.tar.xz"
-  if [[ ! -f "$TAR" ]]; then
-    curl --proto '=https' -fL -o "$TAR.part" "$WINE_URL" || {
-      print -u2 -- "Failed to download the Wine runtime from $WINE_URL"
-      exit 1
-    }
-    mv "$TAR.part" "$TAR"
+  verify_archive() {
+    printf '%s  %s\n' cd68f230c773a761b8a0423a08c51fbe49e89b6e52246f3866898d259a4988c6 "$1" | shasum -a 256 -c -
+  }
+  if [[ ! -f "$TAR" ]] || ! verify_archive "$TAR"; then
+    mkdir -p "$CACHE"
+    download="$(mktemp "$TAR.part.XXXXXXXX")"
+    trap '/bin/rm -f -- "$download"' EXIT
+    curl --proto '=https' -fL --retry 3 -o "$download" "$WINE_URL"
+    verify_archive "$download"
+    mv "$download" "$TAR"
+    trap - EXIT
   fi
-  shasum -a 256 "$TAR" | tee "$TAR.sha256"
   mkdir -p "${WINE_APP:h}"
-  tar -xJf "$TAR" -C "${WINE_APP:h}"
+  staging="$(mktemp -d "${WINE_APP:h}/unpack.XXXXXXXX")"
+  trap '[[ -z "${staging:-}" ]] || /bin/rm -rf -- "$staging"' EXIT
+  tar -xJf "$TAR" -C "$staging"
+  [[ -x "$staging/Wine Staging.app/Contents/Resources/wine/bin/wine" ]]
+  if [[ -e "$WINE_APP" ]]; then
+    mv "$WINE_APP" "$staging/previous"
+  fi
+  if ! mv "$staging/Wine Staging.app" "$WINE_APP"; then
+    [[ ! -e "$staging/previous" ]] || mv "$staging/previous" "$WINE_APP"
+    exit 1
+  fi
+  /bin/rm -rf -- "$staging"
+  trap - EXIT
 fi
 ls "${WINE_APP:h}"
-xattr -dr com.apple.quarantine "$WINE_APP" 2>/dev/null || true
 # Rosetta 32<->64-bit mode-switch fix and wineserver crash fix, from the altium-wine kit
 # (LGPL 2.1+, github.com/lazy-jubei/altium-wine). Originals are kept as *.stock.
 RES="$WINE_APP/Contents/Resources/wine"
@@ -46,6 +61,11 @@ else
   /bin/rm -- "$server_candidate"
 fi
 trap - EXIT
-[[ -x "$VOL/bin/winetricks" ]] || { curl --proto '=https' -fL -o "$VOL/bin/winetricks" "$WINETRICKS_URL"; chmod +x "$VOL/bin/winetricks"; }
+if [[ ! -x "$SW_WINE_BIN/winetricks" ]]; then
+  mkdir -p "$SW_WINE_BIN"
+  curl --proto '=https' -fL --retry 3 -o "$SW_WINE_BIN/winetricks.part" "$WINETRICKS_URL"
+  chmod +x "$SW_WINE_BIN/winetricks.part"
+  mv "$SW_WINE_BIN/winetricks.part" "$SW_WINE_BIN/winetricks"
+fi
 wine --version
 winetricks --version

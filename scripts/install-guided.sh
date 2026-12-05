@@ -135,7 +135,7 @@ trap 'rc=$?; close_dashboard; if (( rc != 0 )); then stop_wine; fi; if (( rc != 
 trap 'exit 130' HUP INT TERM
 
 # Every run installs into a new Wine prefix: the previous one is deleted first. The Wine
-# build and downloads stay cached on the disk image, and a clean prepared prefix is kept,
+# build stays cached on the Mac, and a clean prepared prefix is kept on the disk image,
 # so a reinstall only copies it. The hands-on steps (sign in, download the Launcher) come
 # first, so the long preparation can then run unattended.
 installer_stage launcher 'checking for an earlier install'
@@ -204,6 +204,7 @@ wine_started=1
 installer_stage wine 'preparing Wine'
 installer_notify 'You can leave this running.'
 "$ROOT/setup.sh"
+source "${0:A:h}/env.sh"
 installer_notify 'Wine is ready.'
 installer_stage components 'installing the 3DEXPERIENCE Launcher'
 "$ROOT/scripts/04-launcher.sh"

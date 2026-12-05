@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Build Wine's 64-bit shell32.dll with zip folder support and install it into the Wine
-# bundle (the original is kept as shell32.dll.stock). Everything stays on the image.
+# bundle (the original is kept as shell32.dll.stock).
 # Needs Xcode Command Line Tools and bison 3 (from MacPorts); about 15 minutes the first time.
 set -eu
 source "${0:A:h}/env.sh"
@@ -10,7 +10,7 @@ if [[ -z "${SW_BUILD_ONLY:-}" ]]; then
   python3 "${0:A:h}/tools/require-stopped.py" "$WINE_APP/Contents/Resources/wine/bin/wineserver"
 fi
 PATCHES="${0:A:h}/patches"
-BUILD="${SW_BUILD:-$VOL/build}"
+BUILD="$SW_BUILD_DIR"
 SRC="$BUILD/src-wine-$WINE_VERSION"
 OBJ="$BUILD/obj-wine-$WINE_VERSION"
 TAR="$CACHE/wine-$WINE_VERSION.tar.xz"
@@ -20,15 +20,7 @@ mkdir -p "$BUILD" "$ROOT/logs"
 [[ -f "$TAR" ]] || curl --proto '=https' -fL -o "$TAR" "https://dl.winehq.org/wine/source/11.x/wine-$WINE_VERSION.tar.xz"
 echo "$TAR_SHA  $TAR" | shasum -a 256 -c -
 
-LLVM="$BUILD/llvm-mingw"
-if [[ ! -x "$LLVM/bin/x86_64-w64-mingw32-clang" ]]; then
-  LLVM_TAG="20261020"
-  asset="llvm-mingw-$LLVM_TAG-ucrt-macos-universal.tar.xz"
-  [[ -f "$CACHE/$asset" ]] || curl --proto '=https' -fL -o "$CACHE/$asset" "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_TAG/$asset"
-  tar -xJf "$CACHE/$asset" -C "$BUILD"
-  mv "$BUILD/llvm-mingw-$LLVM_TAG-ucrt-macos-universal" "$LLVM"
-  echo "llvm-mingw $LLVM_TAG"
-fi
+mingw_bin="$(sw_mingw_bin)"
 
 if [[ ! -d "$SRC" ]]; then
   tar -xJf "$TAR" -C "$BUILD"
@@ -62,8 +54,9 @@ grep -q sw_keep_heading_width "$SRC/dlls/comctl32_v6/button.c" \
 grep -Fq CoCreateFreeThreadedMarshaler "$SRC/dlls/wmiutils/path.c" ||
   patch -s -N -d "$SRC" -p1 < "$PATCHES/wmiutils-path-marshal.patch"
 
-export PATH="$(sw_build_path "$LLVM/bin")"
-export TMPDIR="$VOL/tmp"
+export PATH="$(sw_build_path "$mingw_bin")"
+mkdir -p "$BUILD/tmp"
+export TMPDIR="$BUILD/tmp"
 mkdir -p "$OBJ"
 # win32u loads the FreeType library already shipped with Wine. Use headers for
 # that version and resolve the library relative to the installed win32u module.
@@ -87,7 +80,7 @@ if [[ ! -f "$OBJ/Makefile" || ! -f "$OBJ/freetype-include/ft2build.h" ]] ||
   tar -xJf "$FREETYPE_ARCHIVE" -C "$BUILD" "freetype-$FREETYPE_VERSION/include"
   # Wine's configure splits its compiler flags on spaces, including quoted paths.
   ln -sfn "$BUILD/freetype-$FREETYPE_VERSION/include" "$OBJ/freetype-include"
-  ( cd "$OBJ" && arch -x86_64 env CC="/usr/bin/clang -arch x86_64" \
+  ( cd "$OBJ" && sw_native_build env CC="/usr/bin/clang -arch x86_64" CXX="/usr/bin/clang++ -arch x86_64" \
       FREETYPE_CFLAGS="-Ifreetype-include" \
       ac_cv_lib_soname_freetype="$FREETYPE_SONAME" "$SRC/configure" \
       --build=x86_64-apple-darwin --enable-archs=i386,x86_64 --with-mingw --disable-tests \
@@ -102,7 +95,7 @@ if [[ ! -f "$OBJ/Makefile" || ! -f "$OBJ/freetype-include/ft2build.h" ]] ||
     exit 1
   fi
 fi
-( cd "$OBJ" && arch -x86_64 make -j"$(/usr/sbin/sysctl -n hw.ncpu)" dlls/shell32/x86_64-windows/shell32.dll dlls/wininet/x86_64-windows/wininet.dll programs/services/x86_64-windows/services.exe dlls/msi/x86_64-windows/msi.dll dlls/msi/i386-windows/msi.dll dlls/wow64/x86_64-windows/wow64.dll dlls/kernelbase/x86_64-windows/kernelbase.dll dlls/comctl32/x86_64-windows/comctl32.dll dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll dlls/wmiutils/x86_64-windows/wmiutils.dll )
+( cd "$OBJ" && sw_native_build make -j"$(/usr/sbin/sysctl -n hw.ncpu)" dlls/shell32/x86_64-windows/shell32.dll dlls/wininet/x86_64-windows/wininet.dll programs/services/x86_64-windows/services.exe dlls/msi/x86_64-windows/msi.dll dlls/msi/i386-windows/msi.dll dlls/wow64/x86_64-windows/wow64.dll dlls/kernelbase/x86_64-windows/kernelbase.dll dlls/comctl32/x86_64-windows/comctl32.dll dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll dlls/wmiutils/x86_64-windows/wmiutils.dll )
 
 if [[ -n "${SW_BUILD_ONLY:-}" ]]; then exit 0; fi
 DST="$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-windows/shell32.dll"

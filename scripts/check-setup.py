@@ -41,6 +41,8 @@ def fixture(base):
     executable(bin_dir / 'wine', 'print -r -- "wine:$1" >> "$SW_SETUP_TEST_CALLS"\n')
     (scripts / 'env.sh').write_text('\n'.join(f'{key}={shlex.quote(str(value))}' for key, value in {
         'ROOT': project, 'WINEPREFIX': prefix, 'WINE_APP': app,
+        'SW_LEGACY_WINE_APP': app, 'SW_LOCAL_WINE_DIR': base / 'local-wine',
+        'SW_BUILD_DIR': base / 'local-build',
         'SW_CONFIG_FILE': project / 'config.local.zsh', 'VOL': volume,
         'W_CACHE': base / 'cache', 'XDG_CACHE_HOME': base / 'xdg',
         'WINE_VERSION': '11.16', 'WINE_FLAVOR': 'staging', 'WINETRICKS_VERSION': '20260125',
@@ -55,6 +57,8 @@ def fixture(base):
         # The compile-only build runs in the background, so its record says so.
         executable(scripts / name, f'print -r -- {shlex.quote(name)}"${{SW_BUILD_ONLY:+ compile}}" >> "$SW_SETUP_TEST_CALLS"\n'
                    f'if [[ "${{SW_SETUP_TEST_FAIL_STAGE:-}}" == {shlex.quote(name)} ]]; then exit 37; fi\n')
+    with (scripts / '02-wine.sh').open('a') as script:
+        script.write('[[ "$SW_PREPARE_LOCAL_WINE" == 1 ]]\nmkdir -p ' + shlex.quote(str(base / 'local-wine')) + '\n')
     # Preparing the prefix creates it.
     with (scripts / '03-prefix.sh').open('a') as script:
         script.write('mkdir -p "$WINEPREFIX/drive_c/windows/Fonts"; touch "$WINEPREFIX/system.reg"\n')

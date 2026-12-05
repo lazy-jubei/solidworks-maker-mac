@@ -38,11 +38,10 @@ if (( ! supported )); then
     exit 0
 fi
 python3 "$ROOT/scripts/tools/require-stopped.py" "$server"
-build="${SW_BUILD:-$VOL/build}"
 key=$(cat "$ROOT/scripts/build-intel-renderer.sh" "$ROOT"/scripts/patches/winemetalgl-*.patch | shasum -a 256 | cut -d ' ' -f 1)
 # Build the host libraries on the Mac. macOS can reject ad hoc-signed native
 # libraries when dyld loads them from a quarantined disk-image mount.
-renderer_root="$HOME/Library/Application Support/SolidWorksWine/renderers.noindex"
+renderer_root="$SW_LOCAL_SUPPORT/renderers.noindex"
 mkdir -p "$renderer_root"
 artifact="$renderer_root/intel-renderer-$key"
 if [[ ! -d "$artifact/wine-module" ]]; then
@@ -50,7 +49,8 @@ if [[ ! -d "$artifact/wine-module" ]]; then
     if ! command -v cmake >/dev/null || ! command -v ninja >/dev/null; then
         macports_install cmake ninja
     fi
-    "$ROOT/scripts/build-intel-renderer.sh" "$build/src-wine-$WINE_VERSION" "$build/llvm-mingw/bin" "$artifact"
+    mingw_bin="$(sw_mingw_bin)"
+    "$ROOT/scripts/build-intel-renderer.sh" "$SW_BUILD_DIR/src-wine-$WINE_VERSION" "$mingw_bin" "$artifact"
 fi
 # Building the renderer can take several minutes. Check again before touching the prefix.
 python3 "$ROOT/scripts/tools/require-stopped.py" "$server"

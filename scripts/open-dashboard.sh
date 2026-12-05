@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Open the dashboard in a private browser that identifies as Windows, so it offers Install.
-# Uses a pinned Chrome for Testing on the share, so your own browsers and profiles aren't touched.
+# Uses a pinned local Chrome for Testing with a temporary profile.
 # --use-mock-keychain stops macOS asking for your keychain password. The profile is deleted on exit,
 # and stopping this script closes the browser.
 # Only needed once per account: after that, 07-install-offline.sh needs no browser.
@@ -11,21 +11,42 @@ CFT_VERSION="156.0.8078.80"
 # Select the native browser even if this script runs under Rosetta on Apple Silicon.
 if [[ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then
   CFT_PLATFORM=mac-arm64
+  CFT_SHA=8bc590d1b1acac042a000234c768f31830f25a3983a83ed5e067114c87c4cad1
 else
   case "$(uname -m)" in
-    x86_64) CFT_PLATFORM=mac-x64 ;;
+    x86_64)
+      CFT_PLATFORM=mac-x64
+      CFT_SHA=672b79dc79fdf28bb2ec9787b7fa33810c2b3cfd946a0fb4d3b72775f4e6fd9a ;;
     *) print -u2 'The dashboard browser requires an Intel or Apple Silicon Mac.'; exit 1 ;;
   esac
 fi
-D="$CACHE/chrome-for-testing"
-ZIP="$D/chrome-$CFT_PLATFORM.zip"
+D="$SW_LOCAL_SUPPORT/browser.noindex/$CFT_VERSION"
+ZIP="$CACHE/chrome-for-testing/$CFT_VERSION/chrome-$CFT_PLATFORM.zip"
 APP="$D/chrome-$CFT_PLATFORM/Google Chrome for Testing.app"
 UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36'
-mkdir -p "$D"
-[[ -f "$ZIP" ]] || curl --proto '=https' -fL -o "$ZIP" "https://storage.googleapis.com/chrome-for-testing-public/$CFT_VERSION/$CFT_PLATFORM/chrome-$CFT_PLATFORM.zip"
-if [[ ! -d "$APP" ]]; then
-  ( cd "$D" && ditto -xk "$ZIP" . )
-  xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+if [[ ! -x "$APP/Contents/MacOS/Google Chrome for Testing" ]]; then
+  mkdir -p "$D"
+  staging="$(mktemp -d "$D/unpack.XXXXXXXX")"
+  trap '/bin/rm -rf -- "$staging"' EXIT
+  if [[ ! -f "$ZIP" ]] || ! printf '%s  %s\n' "$CFT_SHA" "$ZIP" | shasum -a 256 -c - >/dev/null; then
+    ZIP="$staging/chrome.zip"
+    curl --proto '=https' -fL --retry 3 -o "$ZIP" "https://storage.googleapis.com/chrome-for-testing-public/$CFT_VERSION/$CFT_PLATFORM/chrome-$CFT_PLATFORM.zip"
+    printf '%s  %s\n' "$CFT_SHA" "$ZIP" | shasum -a 256 -c -
+  fi
+  ditto -xk "$ZIP" "$staging"
+  extracted="$staging/chrome-$CFT_PLATFORM/${APP:t}"
+  # Chrome for Testing ships an ad hoc-signed executable without a sealed app bundle.
+  [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$extracted/Contents/Info.plist")" == "$CFT_VERSION" ]]
+  mkdir -p "${APP:h}"
+  if [[ -e "$APP" && ! -x "$APP/Contents/MacOS/Google Chrome for Testing" ]]; then
+    mv "$APP" "$staging/previous"
+  fi
+  if ! mv -n "$extracted" "${APP:h}"; then
+    [[ ! -e "$staging/previous" || -e "$APP" ]] || mv "$staging/previous" "$APP"
+    exit 1
+  fi
+  /bin/rm -rf -- "$staging"
+  trap - EXIT
 fi
 # On the disk image when it is mounted; on a first install the browser opens before it exists.
 profile_base="$VOL/tmp"

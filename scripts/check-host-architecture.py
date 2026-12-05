@@ -67,6 +67,7 @@ with TemporaryDirectory(prefix='sw-host-check-') as temporary:
         executable(fakebin / 'xattr', 'exit 0\n')
         executable(fakebin / 'codesign', 'exit 0\n')
         executable(fakebin / 'wine', 'print -r -- "${SW_REPORT_ARM64:-unset}" > "$HOST_TEST_RESULT"\n')
+        shutil.copy2(fakebin / 'wine', resources / 'bin/wine')
         result_file = project / 'result'
         env = dict(os.environ, PATH=str(fakebin) + os.pathsep + os.environ['PATH'],
                    SW_PROJECT_ROOT=str(project), SW_CONFIG_FILE='/dev/null',

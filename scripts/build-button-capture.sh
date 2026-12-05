@@ -2,7 +2,7 @@
 # Build/install the opt-in, CAD-only confirmation button experiment.
 set -eu
 source "${0:A:h}/env.sh"
-BUILD="${SW_BUILD:-$VOL/build}"
+BUILD="$SW_BUILD_DIR"
 SRC="$BUILD/src-wine-$WINE_VERSION"
 OBJ="$BUILD/obj-wine-$WINE_VERSION"
 python3 - "$WINE_APP/Contents/Resources/wine/bin/wineserver" <<'PY'
@@ -22,9 +22,11 @@ grep -q uiOptionsSearchWindow_c "$SRC/dlls/comctl32_v6/edit.c" \
 # Clear the empty trailing strip of the compact Standard toolbar.
 grep -q 'compact Standard toolbar paints' "$SRC/dlls/comctl32/toolbar.c" \
   || patch -s -N -d "$SRC" -p1 < "${0:A:h}/patches/comctl32-solidworks-standard-toolbar.patch"
-export PATH="$(sw_build_path "$BUILD/llvm-mingw/bin")"
+mingw_bin="$(sw_mingw_bin)"
+export PATH="$(sw_build_path "$mingw_bin")"
+export TMPDIR="$BUILD/tmp"
 mkdir -p "$ROOT/logs"
-arch -x86_64 make -C "$OBJ" -j8 dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll > "$ROOT/logs/button-capture-build.log" 2>&1
+sw_native_build make -C "$OBJ" -j8 dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll > "$ROOT/logs/button-capture-build.log" 2>&1
 python3 - "$OBJ/dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll" "$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-windows/comctl32_v6.dll" "$WINEPREFIX/drive_c/windows/system32/comctl32_v6.dll" <<'PY'
 from pathlib import Path
 import hashlib,shutil,sys

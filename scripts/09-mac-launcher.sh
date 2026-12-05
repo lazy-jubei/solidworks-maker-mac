@@ -48,10 +48,14 @@ umask 077
 mkdir -p "$HOME/Library/Logs/SolidWorksWine"
 exec >> "$HOME/Library/Logs/SolidWorksWine/@LOG@-launcher.log" 2>&1
 print -r -- "$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ') Starting SolidWorks @LOG@ launcher"
-unset SW_VOL SW_PREFIX SW_IMAGE SW_BUILD SW_GRAPHICS SW_VIEWPORT_FIX SW_OPENGL_GDI SW_BUTTON_CAPTURE_GUARD SW_PROJECT_ROOT SW_LOG_DIR
+unset SW_VOL SW_PREFIX SW_IMAGE SW_BUILD SW_PREPARE_LOCAL_WINE SW_GRAPHICS SW_VIEWPORT_FIX SW_OPENGL_GDI SW_BUTTON_CAPTURE_GUARD SW_PROJECT_ROOT SW_LOG_DIR
 unset WINEDLLOVERRIDES SW_REPORT_STANDARD_INTEGRITY WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS WINE_D3D_CONFIG
 export SW_PROJECT_ROOT="${0:A:h}/runtime"
 export SW_CONFIG_FILE=@CONFIG@
+if [[ -d "${SW_CONFIG_FILE:h}/.sw-update-lock" ]]; then
+  print -u2 'A SolidWorks update is in progress. Open the app again when it finishes.'
+  exit 1
+fi
 export SW_IMAGE=@MAIN_IMAGE@
 _sw_launcher_image_default=@IMAGE@
 source "$SW_PROJECT_ROOT/scripts/env.sh"

@@ -21,11 +21,13 @@ esac
 source "$setup_root/scripts/env.sh"
 # Refuse before creating files, mounting images or starting dependencies.
 # This guard must also work before Python has been installed.
-setup_server="$WINE_APP/Contents/Resources/wine/bin/wineserver"
 setup_processes="$(ps -axo comm=)"
+legacy_server="$SW_LEGACY_WINE_APP/Contents/Resources/wine/bin/wineserver"
+local_server="$SW_LOCAL_WINE_DIR/Wine Staging.app/Contents/Resources/wine/bin/wineserver"
 for setup_process in "${(@f)setup_processes}"; do
   setup_process="${setup_process#"${setup_process%%[![:space:]]*}"}"
-  if [[ "${setup_process:t}" == wineserver && "${setup_process:A}" == "${setup_server:A}" ]]; then
+  if [[ "${setup_process:t}" == wineserver && ( "${setup_process:A}" == "${legacy_server:A}" ||
+      "${setup_process:A}" == "${local_server:A}" ) ]]; then
     print -u2 'Save and close applications, then stop this Wine prefix before replacing its runtime.'
     exit 1
   fi
@@ -37,6 +39,8 @@ refuse_installed_prefix() {
   fi
 }
 refuse_installed_prefix
+export SW_PREPARE_LOCAL_WINE=1
+source "$setup_root/scripts/env.sh"
 trap 'rc=$?; if [[ -n "${build_pid:-}" ]]; then kill "$build_pid" 2>/dev/null || true; fi; exit $rc' EXIT
 "$setup_root/scripts/tools/check-setup-requirements.sh"
 if [[ "${SW_CONFIG_FILE:h:A}" == "$setup_root" && "${SW_CONFIG_FILE:t}" == config.local.zsh && ! -f "$SW_CONFIG_FILE" ]]; then
@@ -44,7 +48,7 @@ if [[ "${SW_CONFIG_FILE:h:A}" == "$setup_root" && "${SW_CONFIG_FILE:t}" == confi
 fi
 # A clean prepared prefix is kept on the image after a full preparation, so later installs
 # copy it (a minute or two) instead of running winetricks again. It is only used while
-# the setup scripts, patches and pinned versions that made it are unchanged.
+# the setup scripts and the corresponding patched runtime are still present.
 template="${SW_PREFIX_TEMPLATE:-$VOL/prefix-template-$WINE_VERSION}"
 template_stamp() {
   local files=("$setup_root/setup.sh")
@@ -86,16 +90,17 @@ for stage in "${stages[@]}"; do
   fi
   if [[ "$stage" == 03-prefix.sh ]]; then
     stamp="$(template_stamp)"
-    if [[ ! -e "$WINEPREFIX" && -f "$template/.sw-template-stamp" \
+    if [[ ! -e "$WINEPREFIX" && -f "$SW_LOCAL_WINE_DIR/.ready" && -f "$template/.sw-template-stamp" \
           && "$(<"$template/.sw-template-stamp")" == "$stamp" ]]; then
       print 'Copying the prepared Wine prefix (made by an earlier setup)…'
       ditto "$template" "$WINEPREFIX"
       rm -f "$WINEPREFIX/.sw-template-stamp"
       install_windows_fonts
+      touch "$SW_LOCAL_WINE_DIR/.ready"
       print 'Wine preparation complete.'
       exit 0
     fi
-    if [[ ! -f "$VOL/build/obj-wine-$WINE_VERSION/dlls/shell32/x86_64-windows/shell32.dll" ]]; then
+    if [[ ! -f "$SW_BUILD_DIR/obj-wine-$WINE_VERSION/dlls/shell32/x86_64-windows/shell32.dll" ]]; then
       print "Compiling Wine's patched libraries alongside the prefix (log: logs/wine-build.log)…"
       mkdir -p "$ROOT/logs"
       SW_BUILD_ONLY=1 "$setup_root/scripts/build-shell32.sh" < /dev/null > "$ROOT/logs/wine-build.log" 2>&1 &
@@ -115,4 +120,5 @@ print -r -- "$(template_stamp)" > "$template.partial/.sw-template-stamp"
 rm -rf -- "$template"
 mv -- "$template.partial" "$template"
 install_windows_fonts
+touch "$SW_LOCAL_WINE_DIR/.ready"
 print 'Wine preparation complete.'

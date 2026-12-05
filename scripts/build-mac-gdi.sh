@@ -14,7 +14,7 @@
 # Each replaced file keeps its original next to it as <name>.stock.
 set -eu
 source "${0:A:h}/env.sh"
-BUILD="${SW_BUILD:-$VOL/build}"
+BUILD="$SW_BUILD_DIR"
 SRC="$BUILD/src-wine-$WINE_VERSION"
 OBJ="$BUILD/obj-wine-$WINE_VERSION"
 if [[ ! -f "$OBJ/Makefile" ]] ||
@@ -112,9 +112,11 @@ if [[ "$embedded" == 1 ]]; then
 elif grep -Fq SW_MAC_EMBEDDED_SIGNIN "$SRC/dlls/win32u/dce.c"; then
   git -C "$SRC" apply -R "$embedded_patch"
 fi
-export PATH="$(sw_build_path "$BUILD/llvm-mingw/bin")"
+mingw_bin="$(sw_mingw_bin)"
+export PATH="$(sw_build_path "$mingw_bin")"
+export TMPDIR="$BUILD/tmp"
 mkdir -p "$ROOT/logs"
-arch -x86_64 make -C "$OBJ" -j8 dlls/winemac.drv/winemac.so dlls/opengl32/opengl32.so \
+sw_native_build make -C "$OBJ" -j8 dlls/winemac.drv/winemac.so dlls/opengl32/opengl32.so \
   dlls/opengl32/x86_64-windows/opengl32.dll dlls/gdi32/x86_64-windows/gdi32.dll \
   dlls/comdlg32/x86_64-windows/comdlg32.dll dlls/win32u/win32u.so > "$ROOT/logs/winemac-gdi-build.log" 2>&1
 python3 - "$OBJ/dlls/winemac.drv/winemac.so" "$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-unix/winemac.so" <<'PY'

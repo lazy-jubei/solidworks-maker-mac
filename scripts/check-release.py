@@ -58,6 +58,7 @@ for relative in paths:
             raise SystemExit(f'Broken local link in {relative}: {target}')
 subprocess.run([sys.executable,str(root/'scripts/check-launcher-config.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-setup.py')],check=True)
+subprocess.run([sys.executable,str(root/'scripts/check-toolchain.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-storage.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-installer.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-update.py')],check=True)
