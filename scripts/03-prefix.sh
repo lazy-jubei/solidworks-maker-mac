@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Install the runtime dependencies into a new prefix. Winetricks skips verbs it has already
 # recorded, but re-running hangs in `wineserver -w` once the Launcher service is installed.
-# Verbs come from community reports of SolidWorks under Wine (dotnet48, vcrun,
-# win10); see notes in README.md.
+# Verbs come from community reports of SolidWorks under Wine (vcrun, win10); see notes in
+# README.md. .NET 4.8 comes straight from Microsoft's installer (install_dotnet).
 # Two lanes run at once: the fonts (plain files and registry entries) beside the installers,
 # which use Windows Installer and so must run one after another. win11 runs last because the
 # .NET installer changes the Windows version.
@@ -21,26 +21,33 @@ run_verb() {
   fi
 }
 
-install_dotnet() {
-  local dotnet_status archive release full_key wow64_key
-  if run_verb dotnet48; then
-    return
-  else
-    dotnet_status=$?
+# fetch <url> <sha256> <file>: download a pinned installer once into the cache.
+fetch() {
+  local url="$1" sum="$2" file="$3"
+  if [[ ! -f "$file" ]] || ! printf '%s  %s\n' "$sum" "$file" | shasum -a 256 -c - > /dev/null 2>&1; then
+    mkdir -p "${file:h}"
+    curl --proto '=https' -fL --retry 3 -o "$file.part" "$url"
+    mv -f -- "$file.part" "$file"
   fi
-  # Some fresh WoW64 prefixes unpack .NET 4.0 without installing it. Winetricks
-  # has already downloaded the full 4.8 installer, which can install directly.
-  grep -Fq 'warning: dotnet40 install completed, but installed file' "$LOG/winetricks-dotnet48.log" ||
-    return "$dotnet_status"
-  archive="$W_CACHE/dotnet48/ndp48-x86-x64-allos-enu.exe"
-  [[ -f "$archive" ]] || return "$dotnet_status"
-  printf '%s  %s\n' 95889d6de3f2070c07790ad6cf2000d33d9a1bdfc6a381725ab82ab1c314fd53 "$archive" |
-    shasum -a 256 -c -
+  printf '%s  %s\n' "$sum" "$file" | shasum -a 256 -c - > /dev/null
+}
+
+# .NET 4.8 straight from Microsoft's full installer. Winetricks' dotnet48 installs .NET 4.0 first,
+# and on fresh WoW64 prefixes that step fails after minutes of work, so it isn't used.
+install_dotnet() {
+  local archive="$W_CACHE/dotnet48/ndp48-x86-x64-allos-enu.exe" release full_key
+  echo "=== dotnet48 $(date +%T)"
+  fetch https://download.visualstudio.microsoft.com/download/pr/7afca223-55d2-470a-8edc-6a1739ae3252/abd170b4b0ec15ad0222a809b761a036/ndp48-x86-x64-allos-enu.exe \
+    95889d6de3f2070c07790ad6cf2000d33d9a1bdfc6a381725ab82ab1c314fd53 "$archive"
+  # Only its CLR loader is used (see install_clr_loader).
+  fetch https://download.microsoft.com/download/9/5/A/95A9616B-7A37-4AF6-BC36-D6EA96C8DAAE/dotNetFx40_Full_x86_x64.exe \
+    65e064258f2e418816b304f646ff9e87af101e4c9552ab064bb74d281c38659f "$W_CACHE/dotnet40/dotNetFx40_Full_x86_x64.exe"
+  # Wine Mono, if this Wine installed it, would claim .NET 4 and block Microsoft's installer.
+  run_verb remove_mono
   full_key='HKLM\Software\Microsoft\NET Framework Setup\NDP\v4\Full'
-  wow64_key='HKLM\Software\WOW6432Node\Microsoft\NET Framework Setup\NDP\v4\Full'
-  wine reg delete 'HKCU\Software\Wine\DllOverrides' /v mscoree /f >/dev/null 2>&1 || true
-  wine reg delete "$full_key" /v Install /f >/dev/null 2>&1 || true
-  wine reg delete "$wow64_key" /v Install /f >/dev/null 2>&1 || true
+  # Don't let other CLR versions load in place of 4.x (and avoid a prompt on prefix updates).
+  wine reg add 'HKLM\Software\Microsoft\.NETFramework' /v OnlyUseLatestCLR /t REG_DWORD /d 1 /f > /dev/null
+  wine reg add 'HKLM\Software\Wow6432Node\.NETFramework' /v OnlyUseLatestCLR /t REG_DWORD /d 1 /f > /dev/null
   wine winecfg -v win7
   WINEDLLOVERRIDES='fusion=b' wine "$archive" /sfxlang:1027 /q /norestart > "$LOG/dotnet48-direct.log" 2>&1
   wineserver -w
@@ -58,6 +65,7 @@ install_dotnet() {
     print -u2 'The .NET compiler cannot start after the .NET 4.8 install. See logs/dotnet48-csc.log.'
     return 1
   fi
+  echo "=== dotnet48 rc=0 $(date +%T)"
 }
 
 install_clr_loader() {

@@ -28,6 +28,8 @@ wineserver_bin="$WINE_APP/Contents/Resources/wine/bin/wineserver"
 # behind. Its pid is kept in a file so a prompt running in $(...) can relaunch it too.
 browser_pidfile="$ROOT/logs/dashboard-browser.pid"
 rm -f -- "$browser_pidfile"
+# One Chrome profile for the whole install, so a sign-in can carry over to the Install step.
+export SW_DASHBOARD_PROFILE="$(mktemp -d /private/tmp/dashboard-profile.XXXXXX)"
 open_browser() {
   # Chrome logs a lot; keep it out of the installer's own messages.
   "$ROOT/scripts/open-dashboard.sh" "$dashboard" < /dev/null >> "$ROOT/logs/dashboard-browser.log" 2>&1 &
@@ -54,9 +56,10 @@ close_dashboard() {
 stop_wine() {
   if (( wine_started )); then wineserver -k 2>/dev/null || true; wine_started=0; fi
 }
-install_text='1. In the Chrome window, sign in to your SolidWorks Maker account.
-2. Click Install SolidWorks. If Chrome asks to allow access to the Launcher, click Allow.
-3. Follow the SolidWorks installer when it opens.'
+install_text='1. In the Chrome window, sign in to your SolidWorks Maker account if asked.
+2. Click Install SolidWorks.
+3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
+4. Follow the SolidWorks installer when it opens.'
 # Windows programs that run in the background of any prefix, never the SOLIDWORKS installer.
 background_programs=(services winedevice svchost plugplay rpcss explorer conhost start wineboot
   rundll32 winemenubuilder mscorsvw ngen microsoftedgeupdate msedgewebview2 tabtip
@@ -101,8 +104,9 @@ watch_launcher_trust() {
 # lasts while the installer runs, and ends once SOLIDWORKS is installed and it has closed.
 await_solidworks_app() {
   local start_title='Install SolidWorks from Chrome'
-  local start_text='1. In the Chrome window, sign in to your SolidWorks Maker account.
-2. Click Install SolidWorks. If Chrome asks to allow access to the Launcher, click Allow.
+  local start_text='1. In the Chrome window, sign in to your SolidWorks Maker account if asked.
+2. Click Install SolidWorks.
+3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
 
 This step continues on its own when the installer opens.'
   local phase=start found program requests0 requests noted=0 gone=0
@@ -145,7 +149,7 @@ This step continues on its own when the installer is done." "Running $program"
     sleep "${SW_WATCH_INTERVAL:-3}"
   done
 }
-trap 'rc=$?; if [[ -n "$trust_watcher" ]]; then kill "$trust_watcher" 2>/dev/null || true; fi; close_dashboard; if (( rc != 0 )); then stop_wine; fi; if (( rc != 0 && rc != 130 )); then installer_failed "$stage"; fi' EXIT
+trap 'rc=$?; if [[ -n "$trust_watcher" ]]; then kill "$trust_watcher" 2>/dev/null || true; fi; close_dashboard; /bin/rm -rf -- "$SW_DASHBOARD_PROFILE"; if (( rc != 0 )); then stop_wine; fi; if (( rc != 0 && rc != 130 )); then installer_failed "$stage"; fi' EXIT
 trap 'exit 130' HUP INT TERM
 
 # Every run installs into a new Wine prefix: the previous one is deleted first. The Wine
@@ -156,9 +160,9 @@ installer_stage launcher 'checking for an earlier install'
 if [[ -d "$IMAGE" ]]; then "$ROOT/scripts/01-storage.sh"; fi
 welcome='This installs SolidWorks Maker on your Mac.
 
-You only need to do two things:
-1. At the start, sign in to your SolidWorks Maker account in a Chrome window and download the 3DEXPERIENCE Launcher.
-2. At the end, click Install SolidWorks in that Chrome window.
+You only need to do two things, each in a Chrome window that opens only then:
+1. At the start, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE Launcher. This is skipped if you already downloaded it.
+2. At the end, sign in if asked and click Install SolidWorks.
 
 Everything in between runs on its own. The first time takes 30–60 minutes.'
 if [[ -f "$shortcut" ]]; then
@@ -193,12 +197,19 @@ else
   installer_message "$welcome" 'Start' 'Welcome'
 fi
 
-installer_stage launcher 'opening Chrome'
-dashboard="$(installer_ask_dashboard)"
+# Chrome is only open while you need it: to download the Launcher (skipped when it's already
+# downloaded) and at the end to click Install SolidWorks. Setup runs in between without it.
 : > "$ROOT/logs/dashboard-browser.log"
-open_browser
+if [[ -f "${SW_LAUNCHER_MSI:-$HOME/Downloads/3DEXPERIENCELauncher.msi}" || -f "$CACHE/installers/3DEXPERIENCELauncher.msi" ]]; then
+  dashboard="$SW_MAKERS_URL"
+else
+  installer_stage launcher 'opening Chrome'
+  dashboard="$(installer_ask_dashboard)"
+  open_browser
+fi
 installer_stage launcher 'waiting for the Launcher download'
 msi="$(installer_choose_msi)"
+close_dashboard
 mkdir -p "$CACHE/installers"
 destination="$CACHE/installers/3DEXPERIENCELauncher.msi"
 if [[ "${msi:A}" != "${destination:A}" ]]; then
@@ -244,6 +255,8 @@ if [[ ! -f "$shortcut" ]]; then
   wine wineboot > "$ROOT/logs/launcher-service.log" 2>&1
   watch_launcher_trust &
   trust_watcher=$!
+  installer_stage start 'opening Chrome'
+  open_browser
   if [[ "$installer_ui" == app ]]; then
     await_solidworks_app
   else

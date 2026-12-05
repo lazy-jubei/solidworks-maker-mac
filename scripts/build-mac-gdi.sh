@@ -120,7 +120,7 @@ mingw_bin="$(sw_mingw_bin)"
 export PATH="$(sw_build_path "$mingw_bin")"
 export TMPDIR="$BUILD/tmp"
 mkdir -p "$ROOT/logs"
-sw_native_build make -C "$OBJ" -j8 dlls/winemac.drv/winemac.so dlls/opengl32/opengl32.so \
+sw_native_build make -C "$OBJ" -j"$(/usr/sbin/sysctl -n hw.ncpu)" dlls/winemac.drv/winemac.so dlls/opengl32/opengl32.so \
   dlls/opengl32/x86_64-windows/opengl32.dll dlls/gdi32/x86_64-windows/gdi32.dll \
   dlls/comdlg32/x86_64-windows/comdlg32.dll dlls/win32u/win32u.so > "$ROOT/logs/winemac-gdi-build.log" 2>&1
 python3 - "$OBJ/dlls/winemac.drv/winemac.so" "$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-unix/winemac.so" <<'PY'

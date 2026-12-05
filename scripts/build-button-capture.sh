@@ -26,7 +26,7 @@ mingw_bin="$(sw_mingw_bin)"
 export PATH="$(sw_build_path "$mingw_bin")"
 export TMPDIR="$BUILD/tmp"
 mkdir -p "$ROOT/logs"
-sw_native_build make -C "$OBJ" -j8 dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll > "$ROOT/logs/button-capture-build.log" 2>&1
+sw_native_build make -C "$OBJ" -j"$(/usr/sbin/sysctl -n hw.ncpu)" dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll > "$ROOT/logs/button-capture-build.log" 2>&1
 python3 - "$OBJ/dlls/comctl32_v6/x86_64-windows/comctl32_v6.dll" "$WINE_APP/Contents/Resources/wine/lib/wine/x86_64-windows/comctl32_v6.dll" "$WINEPREFIX/drive_c/windows/system32/comctl32_v6.dll" <<'PY'
 from pathlib import Path
 import hashlib,shutil,sys

@@ -48,10 +48,15 @@ if [[ ! -x "$APP/Contents/MacOS/Google Chrome for Testing" ]]; then
   /bin/rm -rf -- "$staging"
   trap - EXIT
 fi
-PROFILE="$(mktemp -d /private/tmp/dashboard-profile.XXXXXX)"
+# The installer passes one profile for the whole install (SW_DASHBOARD_PROFILE), so a sign-in
+# can carry over when it closes Chrome during setup and opens it again at the Install step. It
+# deletes that profile itself; a profile made here is deleted on exit.
+PROFILE="${SW_DASHBOARD_PROFILE:-}"
+own_profile=0
+if [[ -z "$PROFILE" ]]; then PROFILE="$(mktemp -d /private/tmp/dashboard-profile.XXXXXX)"; own_profile=1; fi
 browser=''
 # Stopping this script (the installer does when it no longer needs the browser) closes it.
-trap 'if [[ -n "$browser" ]]; then kill "$browser" 2>/dev/null; wait "$browser" 2>/dev/null; fi; rm -rf "$PROFILE"' EXIT
+trap 'if [[ -n "$browser" ]]; then kill "$browser" 2>/dev/null; wait "$browser" 2>/dev/null; fi; if (( own_profile )); then rm -rf "$PROFILE"; fi' EXIT
 trap 'exit 143' HUP INT TERM
 # Don't offer to keep the account password: with the mock keychain it wouldn't be protected.
 mkdir -p "$PROFILE/Default"

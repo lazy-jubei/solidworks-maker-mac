@@ -134,6 +134,8 @@ fi
     (scripts / 'install-guided.sh').write_text(guided)
     shutil.copy(root / 'scripts/tools/installer-ui.zsh', tools / 'installer-ui.zsh')
     env['SW_INSTALLER_UI'] = 'terminal'
+    # Not this Mac's Downloads folder: whether the Launcher is already there changes the steps.
+    env['SW_LAUNCHER_MSI'] = str(base / 'no downloads/3DEXPERIENCELauncher.msi')
     names = ['04-launcher.sh', '05-webview2.sh', '06-settings.sh', 'install-dxmt.sh',
              'build-signin-tools.sh', 'install-intel-renderer.sh', 'install-named-app.sh', '09-mac-launcher.sh',
              '10-fresh-signin.sh', '01-storage.sh']
@@ -162,11 +164,12 @@ fi
             'build-signin-tools.sh', 'stop:-k', 'stop:-w', 'install-dxmt.sh',
             'install-intel-renderer.sh', 'install-named-app.sh', 'configure', '09-mac-launcher.sh', '10-fresh-signin.sh']
     assert calls.read_text().splitlines() == full_run
+    # Later runs reuse the kept Launcher, so they skip the Chrome address and the first Chrome window.
     # Every run starts from a new prefix: after a warning, the old one (with SOLIDWORKS) is deleted.
     calls.unlink()
     (prefix / 'drive_c/old-file').touch()
     again = subprocess.run(['zsh', str(scripts / 'install-guided.sh')], env=env,
-                           input=f'reinstall\n\nhttps://example.com/\n{msi}\n\n', capture_output=True, text=True)
+                           input=f'reinstall\n\n{msi}\n\n', capture_output=True, text=True)
     assert again.returncode == 0, again.stderr
     assert 'SolidWorks is already installed' in again.stdout and not (prefix / 'drive_c/old-file').exists()
     assert calls.read_text().splitlines() == full_run
@@ -175,14 +178,14 @@ fi
     shutil.rmtree(prefix)
     (prefix / 'keep').mkdir(parents=True)
     kept = subprocess.run(['zsh', str(scripts / 'install-guided.sh')], env=env,
-                          input=f'\nhttps://example.com/\n{msi}\n', capture_output=True, text=True)
+                          input=f'\n{msi}\n', capture_output=True, text=True)
     assert kept.returncode == 1 and (prefix / 'keep').exists() and 'does not look like a Wine prefix' in kept.stderr
     shutil.rmtree(prefix)
     desktop.mkdir(parents=True)
     calls.unlink()
     env['INSTALL_TEST_FAIL_STAGE'] = '05-webview2.sh'
     failed = subprocess.run(['zsh', str(scripts / 'install-guided.sh')], env=env,
-                            input=f'\nhttps://example.com/\n{msi}\n', capture_output=True, text=True)
+                            input=f'\n{msi}\n', capture_output=True, text=True)
     assert failed.returncode == 37
     # A failure stops the Wine that setup started.
     assert calls.read_text().splitlines() == ['01-storage.sh', 'setup', '04-launcher.sh', '05-webview2.sh', 'stop:-k'], calls.read_text()
@@ -200,6 +203,7 @@ elif [[ "$script" == *"display dialog"* ]]; then print -r -- "dialog:$5" >> "$IN
 fi
 ''')
     dialogs = dict(env, SW_INSTALLER_UI='dialogs', INSTALL_TEST_MSI=str(msi), HOME=str(base / 'home'))
+    dialogs.pop('SW_LAUNCHER_MSI')
     shutil.rmtree(project / 'cache/installers', ignore_errors=True)
     calls.unlink()
     wizard = subprocess.run(['zsh', str(scripts / 'install-guided.sh')], env=dialogs,
@@ -226,6 +230,7 @@ fi
     def run_window(answer, **extra):
         calls.unlink(missing_ok=True)
         window = dict(env, SW_INSTALLER_UI='app', HOME=str(base / 'home'), **extra)
+        window.pop('SW_LAUNCHER_MSI', None)
         window.pop('INSTALL_TEST_FAIL_STAGE', None)
         process = subprocess.Popen(['zsh', str(scripts / 'install-guided.sh')], env=window, text=True,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -266,7 +271,12 @@ fi
     (desktop / 'SOLIDWORKS Design.lnk').unlink(missing_ok=True)
     shutil.rmtree(project / 'cache/installers', ignore_errors=True)
     answers = {'message': 'ok', 'url': 'https://www.solidworks.com/maker-cloud', 'msi': str(msi)}
-    code, events = run_window(lambda fields: answers.get(fields[0]))
+    def answer_after_browser(fields):
+        # Chrome closes once the Launcher is found; give the fake browser time to start first.
+        if fields[0] == 'msi':
+            time.sleep(1)
+        return answers.get(fields[0])
+    code, events = run_window(answer_after_browser)
     assert code == 0, events
     kinds = [fields[0] for fields in events]
     welcome = events[kinds.index('message')]
@@ -297,6 +307,8 @@ fi
     # Relaunch Chrome on the Launcher download page reopens Chrome only if it was closed,
     # and the page keeps waiting for the file.
     (desktop / 'SOLIDWORKS Design.lnk').unlink()
+    # Without a downloaded Launcher, so Chrome opens for the download.
+    shutil.rmtree(project / 'cache/installers', ignore_errors=True)
     relaunched = []
     def relaunch_at_msi(fields):
         if fields[0] == 'msi' and not relaunched:
@@ -310,7 +322,11 @@ fi
                 if 'browser-closed' in calls.read_text():
                     break
                 time.sleep(0.1)
-            window_process[0].stdin.write('@@relaunch\n@@relaunch\n' + str(msi) + '\n')
+            window_process[0].stdin.write('@@relaunch\n@@relaunch\n')
+            window_process[0].stdin.flush()
+            # Chrome closes once the Launcher is found; let the relaunched one start first.
+            time.sleep(1)
+            window_process[0].stdin.write(str(msi) + '\n')
             window_process[0].stdin.flush()
             return None
         return answers.get(fields[0])
@@ -324,6 +340,7 @@ fi
     assert sum(line.startswith('browser:') for line in lines) == 2, lines
     # Quitting from the window stops quietly, without a failure, and closes the browser.
     (desktop / 'SOLIDWORKS Design.lnk').unlink()
+    shutil.rmtree(project / 'cache/installers', ignore_errors=True)
     def quit_at_msi(fields):
         if fields[0] == 'msi':
             # Quit once the browser is up, as a person would.
@@ -411,7 +428,8 @@ fi
         return {'message': 'ok', 'url': 'https://example.com/', 'msi': str(msi)}.get(fields[0])
     code, events = run_window(quit_at_start, **watch)
     lines = calls.read_text().splitlines()
-    assert code == 130 and lines[-3:] == ['wine:wineboot', 'browser-closed', 'stop:-k'], (lines, events)
+    # Chrome opens for the Install step (not during setup) and closes with the Wine services.
+    assert code == 130 and lines[-4:] == ['wine:wineboot', 'browser:https://www.solidworks.com/maker-cloud', 'browser-closed', 'stop:-k'], (lines, events)
     env['INSTALL_TEST_FAIL_STAGE'] = '05-webview2.sh'
 
     # Structured Unicode .lnk with optional preceding fields and account arguments.

@@ -154,40 +154,11 @@ with TemporaryDirectory(prefix='sw-setup-check-') as directory:
     assert recorded()[0] == ['prerequisites', *names[:3]]
     assert (project / 'config.local.zsh').read_text() == custom
 
-    # Run the actual dependency script against fake winetricks and wineserver.
+    # Run the actual dependency script against fake winetricks, wine and wineserver. .NET 4.8
+    # comes from Microsoft's installers (pinned by checksum, already in the cache here).
     calls.unlink()
     shutil.copy2(root / 'scripts/03-prefix.sh', project / 'scripts/03-prefix.sh')
     (project / 'logs').mkdir(exist_ok=True)
-    executable(base / 'bin/winetricks', 'print -r -- "verb:$3" >> "$SW_SETUP_TEST_CALLS"\n'
-               'if [[ "$3" == "${SW_SETUP_TEST_FAIL_VERB:-}" ]]; then exit 37; fi\n')
-    env['SW_SETUP_TEST_FAIL_VERB'] = 'none'
-    dependency = subprocess.run(['zsh', str(project / 'scripts/03-prefix.sh')],
-                                env=env, capture_output=True, text=True)
-    assert dependency.returncode == 0, dependency.stderr
-    lines = calls.read_text().splitlines()
-    # The prefix is created once, fonts run beside the installers, and win11 comes last.
-    assert lines[:2] == ['wine:wineboot', 'stop:-w'], lines
-    verbs = [line for line in lines if line.startswith('verb:')]
-    installers = [verb for verb in verbs if verb != 'verb:corefonts']
-    assert sorted(verbs) == sorted(['verb:corefonts', 'verb:vcrun2022', 'verb:dotnet48', 'verb:msxml6', 'verb:win11'])
-    assert installers == ['verb:vcrun2022', 'verb:dotnet48', 'verb:msxml6', 'verb:win11'] and verbs[-1] == 'verb:win11', lines
-    # A failing installer stops the run before the rest.
-    calls.unlink()
-    env['SW_SETUP_TEST_FAIL_VERB'] = 'vcrun2022'
-    dependency = subprocess.run(['zsh', str(project / 'scripts/03-prefix.sh')],
-                                env=env, capture_output=True, text=True)
-    assert dependency.returncode == 37, dependency.stderr
-    lines = calls.read_text().splitlines()
-    assert 'verb:vcrun2022' in lines and 'verb:dotnet48' not in lines and 'verb:win11' not in lines, lines
-    assert 'Dependency vcrun2022 failed' in dependency.stderr
-    # A failing font install fails the run too, after the installers.
-    calls.unlink()
-    env['SW_SETUP_TEST_FAIL_VERB'] = 'corefonts'
-    dependency = subprocess.run(['zsh', str(project / 'scripts/03-prefix.sh')],
-                                env=env, capture_output=True, text=True)
-    assert dependency.returncode == 37 and 'verb:win11' not in calls.read_text(), dependency.stderr
-
-    # Verify recovery only for the known missing .NET 4.0 native file.
     archive = base / 'cache/dotnet48/ndp48-x86-x64-allos-enu.exe'
     archive.parent.mkdir(parents=True)
     archive.write_bytes(b'test .NET installer')
@@ -202,36 +173,64 @@ with TemporaryDirectory(prefix='sw-setup-check-') as directory:
         hashlib.sha256(loader_archive.read_bytes()).hexdigest()))
     for folder in ('system32', 'syswow64'):
         (prefix / 'drive_c/windows' / folder).mkdir(parents=True, exist_ok=True)
+    executable(base / 'bin/curl', 'print -r -- "curl:$*" >> "$SW_SETUP_TEST_CALLS"; exit 22\n')
     executable(base / 'bin/cabextract',
                'while [[ "$1" != -d ]]; do shift; done; mkdir -p "$2"\n'
                'print -r -- "cabextract:${@[-1]:t}" >> "$SW_SETUP_TEST_CALLS"\n'
                'print amd64 > "$2/_003_mscoree_dll_amd64"; print x86 > "$2/_003_mscoree_dll_x86"\n')
-    executable(base / 'bin/winetricks',
-               'print -r -- "verb:$3" >> "$SW_SETUP_TEST_CALLS"\n'
-               'if [[ "$3" == dotnet48 ]]; then print -r -- "$SW_DOTNET_FAILURE"; exit 37; fi\n')
+    executable(base / 'bin/winetricks', 'print -r -- "verb:$3" >> "$SW_SETUP_TEST_CALLS"\n'
+               'if [[ "$3" == "${SW_SETUP_TEST_FAIL_VERB:-}" ]]; then exit 37; fi\n')
     executable(base / 'bin/wine',
                'print -r -- "wine:$1" >> "$SW_SETUP_TEST_CALLS"\n'
-               'if [[ "$1" == */ndp48-x86-x64-allos-enu.exe ]]; then\n'
+               'if [[ "$1" == */ndp48-x86-x64-allos-enu.exe && -z "${SW_DOTNET_BROKEN:-}" ]]; then\n'
                '  files="$WINEPREFIX/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319"\n'
                '  mkdir -p "$files"; touch "$files/ngen.exe"\n'
                'elif [[ "$1" == */dotNetFx40_Full_x86_x64.exe ]]; then\n'
                '  touch "$WINEPREFIX/drive_c/${2#/x:C:\\\\}/netfx_Core.mzz"\n'
                'elif [[ "$1 $2" == "reg query" ]]; then print "    Release    REG_DWORD    0x80eb1"; fi\n')
-    calls.unlink()
-    generic = subprocess.run(['zsh', str(script)], env=dict(env, SW_DOTNET_FAILURE='download error'),
-                             capture_output=True, text=True)
-    assert generic.returncode == 37 and str(archive) not in calls.read_text(), generic.stderr
-    calls.unlink()
-    recovered = subprocess.run(['zsh', str(script)],
-                               env=dict(env, SW_DOTNET_FAILURE='warning: dotnet40 install completed, but installed file missing'),
-                               capture_output=True, text=True)
-    assert recovered.returncode == 0, recovered.stderr
-    assert f'wine:{archive}' in calls.read_text().splitlines() and 'verb:win11' in calls.read_text()
+    env['SW_SETUP_TEST_FAIL_VERB'] = 'none'
+    dependency = subprocess.run(['zsh', str(script)], env=env, capture_output=True, text=True)
+    assert dependency.returncode == 0, dependency.stderr
+    lines = calls.read_text().splitlines()
+    # The prefix is created once, fonts run beside the installers, and win11 comes last.
+    assert lines[:2] == ['wine:wineboot', 'stop:-w'], lines
+    verbs = [line for line in lines if line.startswith('verb:')]
+    installers = [verb for verb in verbs if verb != 'verb:corefonts']
+    assert sorted(verbs) == sorted(['verb:corefonts', 'verb:vcrun2022', 'verb:remove_mono', 'verb:msxml6', 'verb:win11'])
+    assert installers == ['verb:vcrun2022', 'verb:remove_mono', 'verb:msxml6', 'verb:win11'], lines
+    # Cached installers that match their checksums are not downloaded again.
+    assert not any(line.startswith('curl:') for line in lines), lines
+    assert lines.index(f'wine:{archive}') < lines.index('verb:msxml6'), lines
     # Microsoft's CLR loader replaces Wine's in both system folders, and the unpacked package is removed.
-    assert 'cabextract:netfx_Core.mzz' in calls.read_text().splitlines(), calls.read_text()
+    assert 'cabextract:netfx_Core.mzz' in lines, lines
     assert (prefix / 'drive_c/windows/system32/mscoree.dll').read_text().strip() == 'amd64'
     assert (prefix / 'drive_c/windows/syswow64/mscoree.dll').read_text().strip() == 'x86'
     assert not list((prefix / 'drive_c').glob('dotnet40-unpack.*'))
+    # A failing installer stops the run before the rest.
+    calls.unlink()
+    env['SW_SETUP_TEST_FAIL_VERB'] = 'vcrun2022'
+    dependency = subprocess.run(['zsh', str(script)], env=env, capture_output=True, text=True)
+    assert dependency.returncode == 37, dependency.stderr
+    lines = calls.read_text().splitlines()
+    assert 'verb:vcrun2022' in lines and f'wine:{archive}' not in lines and 'verb:win11' not in lines, lines
+    assert 'Dependency vcrun2022 failed' in dependency.stderr
+    # A failing font install fails the run too, after the installers.
+    calls.unlink()
+    env['SW_SETUP_TEST_FAIL_VERB'] = 'corefonts'
+    dependency = subprocess.run(['zsh', str(script)], env=env, capture_output=True, text=True)
+    assert dependency.returncode == 37 and 'verb:win11' not in calls.read_text(), dependency.stderr
+    env['SW_SETUP_TEST_FAIL_VERB'] = 'none'
+    # A .NET install that registers no runtime stops before the loader and the later steps.
+    calls.unlink()
+    shutil.rmtree(prefix / 'drive_c/windows/Microsoft.NET')
+    broken = subprocess.run(['zsh', str(script)], env=dict(env, SW_DOTNET_BROKEN='1'), capture_output=True, text=True)
+    assert broken.returncode != 0 and 'did not register a complete runtime' in broken.stderr, broken.stderr
+    assert 'cabextract:netfx_Core.mzz' not in calls.read_text() and 'verb:win11' not in calls.read_text()
+    # A cached installer with the wrong contents is downloaded again (here the download fails).
+    calls.unlink()
+    archive.write_bytes(b'damaged')
+    redownload = subprocess.run(['zsh', str(script)], env=env, capture_output=True, text=True)
+    assert redownload.returncode != 0 and any(line.startswith('curl:') for line in calls.read_text().splitlines())
 
 # Also refuse an existing Launcher first discovered after its image is attached.
 with TemporaryDirectory(prefix='sw-mounted-setup-check-') as directory:
