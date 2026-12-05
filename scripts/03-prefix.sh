@@ -50,7 +50,8 @@ install_dotnet() {
     print -u2 'The .NET 4.8 installer did not register a complete runtime. See logs/dotnet48-direct.log.'
     return 1
   fi
-  wine reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /t REG_SZ /d native /f
+  # A direct 4.8 install relies on the system CLR loader if it didn't deploy one.
+  wine reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /t REG_SZ /d native,builtin /f
 }
 
 # Create the prefix once, so the lanes don't both initialise it.
