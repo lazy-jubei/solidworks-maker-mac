@@ -70,6 +70,7 @@ enum Step: Int, CaseIterable, Identifiable {
 enum Page: Equatable {
     case working
     case existing
+    case missingInstallation(image: String)
     case message(title: String, text: String, button: String, waitFor: String)
     // The script is watching for something to happen; no answer is needed.
     case waiting(title: String, text: String)
@@ -117,6 +118,7 @@ final class Installer: ObservableObject {
         guard running else { return false }
         if case .message = page { return false }
         if case .existing = page { return false }
+        if case .missingInstallation = page { return false }
         if case .url = page { return false }
         if case .msi = page { return false }
         return true
@@ -227,6 +229,8 @@ final class Installer: ObservableObject {
             includeWine = false
             updating = true
             page = .existing
+        case "missing-installation":
+            page = .missingInstallation(image: at(1))
         case "stage":
             if let next = Step(key: at(1)) { step = next }
             stage = at(2)
@@ -355,6 +359,20 @@ final class Installer: ObservableObject {
         if panel.runModal() == .OK, let url = panel.url {
             field = url.path
             checkMSI()
+        }
+    }
+
+    func chooseWineImage() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose the disk image that contains your SOLIDWORKS installation."
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if let type = UTType(filenameExtension: "sparsebundle") {
+            panel.allowedContentTypes = [type]
+        }
+        if panel.runModal() == .OK, let url = panel.url {
+            reply(url.path)
         }
     }
 
@@ -517,14 +535,19 @@ struct PageView: View {
         VStack(alignment: .leading, spacing: 16) {
             switch installer.page {
             case .existing:
-                heading("SolidWorks is already installed")
-                paragraph("Update the scripts and Mac shortcut while keeping your SOLIDWORKS installation, settings and CAD files.")
+                heading("SolidWorks setup files found")
+                paragraph("Update the scripts and Mac shortcut. If SolidWorks is already installed, your settings and CAD files stay in place.")
                 Toggle("Also update Wine patches and browser graphics", isOn: $installer.includeWine)
                     .padding(.top, 8)
                 if installer.includeWine {
                     paragraph("Quit SolidWorks and Wine before continuing. This can take several minutes.")
                         .foregroundStyle(.secondary)
                 }
+            case let .missingInstallation(image):
+                heading("SolidWorks installation not found")
+                paragraph("The configured disk image was missing or did not contain a complete SOLIDWORKS installation.")
+                paragraph(image).foregroundStyle(.secondary)
+                paragraph("Choose your existing Wine disk image, or reinstall SolidWorks.")
             case .working:
                 heading(installer.updating ? "Update SolidWorks Maker" : installer.step.title)
                 paragraph(installer.updating ? "Updating the selected components. Your SOLIDWORKS installation and CAD files are kept." : installer.step.explanation)
@@ -694,6 +717,9 @@ struct BottomBar: View {
             case .existing:
                 Button("Reinstall…") { installer.reply("reinstall") }
                 primary("Update") { installer.reply(installer.includeWine ? "update-wine" : "update") }
+            case .missingInstallation:
+                Button("Reinstall…") { installer.reply("@@reinstall") }
+                primary("Choose Existing Image…") { installer.chooseWineImage() }
             case .working:
                 EmptyView()
             case .waiting:

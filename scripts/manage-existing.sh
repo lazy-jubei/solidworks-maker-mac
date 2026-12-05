@@ -31,7 +31,14 @@ if [[ "$choice" == reinstall ]]; then
 fi
 if [[ "$choice" == update-wine ]]; then
   installer_stage components 'updating Wine patches and graphics'
-  zsh "$ROOT/scripts/update-wine.sh"
+  result=0
+  zsh "$ROOT/scripts/update-wine.sh" || result=$?
+  if (( result == 20 )); then
+    unset SW_UPDATE_SOURCE
+    export SW_INSTALLER_REINSTALL=1
+    exec zsh "$ROOT/scripts/install-guided.sh"
+  fi
+  (( result == 0 )) || exit "$result"
 fi
 installer_stage finish 'update complete'
 if [[ "$installer_ui" == app ]]; then

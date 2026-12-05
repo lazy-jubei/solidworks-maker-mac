@@ -9,15 +9,54 @@ lock="$ROOT/.sw-update-lock"
 mkdir "$lock" 2>/dev/null || { print -u2 'Another update is running (or left .sw-update-lock after interruption).'; exit 1; }
 trap 'rmdir "$lock"' EXIT
 storage="$ROOT/scripts/01-storage.sh"
-"$storage" --existing
-wine_bin="$WINE_APP/Contents/Resources/wine/bin"
-if [[ ! -f "$WINEPREFIX/system.reg" || ! -x "$wine_bin/wine" || ! -x "$wine_bin/wineserver" ]]; then
+valid_installation() {
+  local bin="$WINE_APP/Contents/Resources/wine/bin"
+  [[ -f "$WINEPREFIX/system.reg" && -x "$bin/wine" && -x "$bin/wineserver" \
+     && -f "$WINEPREFIX/drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk" ]]
+}
+if ! "$storage" --existing || ! valid_installation; then
   print -u2 -- "No complete Wine $WINE_VERSION installation was found in $IMAGE."
-  print -u2 -- "Expected a Wine runtime at $wine_bin and a prefix at $WINEPREFIX."
+  print -u2 -- "Expected a Wine runtime at $WINE_APP and SOLIDWORKS in $WINEPREFIX."
   print -u2 -- "If you moved the installation, check SW_IMAGE, SW_VOL and SW_PREFIX in $SW_CONFIG_FILE."
-  exit 1
+  [[ "${SW_INSTALLER_UI:-}" == app ]] || exit 1
+  source "$ROOT/scripts/tools/installer-ui.zsh"
+  installer_emit missing-installation "$IMAGE"
+  selected="$(installer_app_read)"
+  if [[ "$selected" == '@@reinstall' ]]; then
+    installer_message 'Reinstalling replaces the configured Wine prefix and deletes any files saved inside it. Back up those files before continuing.' 'Delete and Reinstall' 'Reinstall SolidWorks?'
+    exit 20
+  fi
+  [[ "$selected" == /*.sparsebundle && -d "$selected" && -f "$selected/Info.plist" ]] || {
+    print -u2 'Select an existing SOLIDWORKS sparsebundle disk image.'
+    exit 1
+  }
+  # Leave any other image mounted. The new mount path also keeps the two
+  # prefixes distinct while this candidate is being checked.
+  config="$SW_CONFIG_FILE"
+  candidate="$(mktemp "${config:h}/.sw-image-config.XXXXXXXX")"
+  trap 'rm -f -- "$candidate"; rmdir "$lock"' EXIT
+  [[ ! -f "$config" ]] || cat "$config" > "$candidate"
+  recovery_volume="${VOL}-Recovered"
+  while [[ -e "$recovery_volume" || -L "$recovery_volume" ]]; do
+    recovery_volume+="X"
+  done
+  printf '\nexport SW_IMAGE=%q\nexport SW_VOL=%q\nunset SW_PREFIX\n' "$selected" "$recovery_volume" >> "$candidate"
+  export SW_CONFIG_FILE="$candidate"
+  source "${0:A:h}/env.sh"
+  "$storage" --existing
+  if ! valid_installation; then
+    print -u2 -- "The selected image does not contain Wine $WINE_VERSION and SOLIDWORKS in $WINEPREFIX."
+    # Only detach the alternate mount created for this selection.
+    hdiutil detach "$VOL" || true
+    exit 1
+  fi
+  python3 "$ROOT/scripts/tools/configure-shortcut.py" \
+    "$WINEPREFIX/drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk" "$candidate"
+  mv -- "$candidate" "$config"
+  export SW_CONFIG_FILE="$config"
+  trap 'rmdir "$lock"' EXIT
 fi
-server="$wine_bin/wineserver"
+server="$WINE_APP/Contents/Resources/wine/bin/wineserver"
 python3 "$ROOT/scripts/tools/require-stopped.py" "$server"
 mkdir -p "$ROOT/logs"
 # Build prerequisites first. Existing runtime and prefix stay in place.

@@ -190,6 +190,7 @@ exit 2
     image = project / 'swwine.sparsebundle'
     image.mkdir()
     put(prefix / 'system.reg', 'registry')
+    put(prefix / 'drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk')
     put(prefix / 'drive_c/models/keep.SLDPRT', 'CAD')
     calls = base / 'runtime-calls'
     modules = base / 'module-checks'
@@ -233,5 +234,15 @@ exit 2
     mismatch = runtime()
     assert mismatch.returncode != 0 and calls.read_text().splitlines() == ['01-storage.sh']
     assert str(image) in mismatch.stderr and 'SW_IMAGE' in mismatch.stderr
+    def recovery(answer):
+        return subprocess.run(['zsh', str(scripts / 'update-wine.sh')],
+                              env=dict(env, SW_INSTALLER_UI='app'), input=answer,
+                              capture_output=True, text=True)
+    cancelled = recovery('@@reinstall\n@@quit\n')
+    assert cancelled.returncode == 130 and 'missing-installation' in cancelled.stderr
+    assert 'Delete and Reinstall' in cancelled.stderr
+    confirmed = recovery('@@reinstall\nok\n')
+    assert confirmed.returncode == 20 and 'Delete and Reinstall' in confirmed.stderr
+    assert (prefix / 'drive_c/models/keep.SLDPRT').read_text() == 'CAD'
 
 print('Passed: managed update preservation, rollback, obsolete cleanup, unsafe destinations, runtime ordering/failure and active-prefix refusal.')

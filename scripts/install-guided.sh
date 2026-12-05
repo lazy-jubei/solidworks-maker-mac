@@ -155,7 +155,13 @@ if [[ -f "$shortcut" ]]; then
       SW_INSTALL_DIR="$ROOT" zsh "$ROOT/install.sh" --update
       if [[ "$choice" == update-wine ]]; then
         installer_stage components 'updating Wine patches and graphics'
-        zsh "$ROOT/scripts/update-wine.sh"
+        result=0
+        zsh "$ROOT/scripts/update-wine.sh" || result=$?
+        if (( result == 20 )); then
+          export SW_INSTALLER_REINSTALL=1
+          exec zsh "$ROOT/scripts/install-guided.sh"
+        fi
+        (( result == 0 )) || exit "$result"
       fi
       installer_stage finish 'update complete'
       if [[ "$installer_ui" == app ]]; then
