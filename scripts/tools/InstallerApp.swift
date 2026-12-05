@@ -304,7 +304,11 @@ final class Installer: ObservableObject {
 
     func reply(_ answer: String) {
         // Reinstall from the update screen or from "installation not found" is a full install.
-        if answer == "reinstall" || answer == "@@reinstall" { updating = false }
+        if answer == "reinstall" || answer == "@@reinstall" {
+            updating = false
+            // The update's own stages don't count toward the install steps.
+            step = .launcher
+        }
         page = .working
         guard input >= 0 else { return }
         let bytes = Array((answer + "\n").utf8)
