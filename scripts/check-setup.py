@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check setup ordering/failure guards with fake stages; never install or run Wine."""
+import hashlib
 import os
 from pathlib import Path
 import shlex
@@ -185,6 +186,34 @@ with TemporaryDirectory(prefix='sw-setup-check-') as directory:
     dependency = subprocess.run(['zsh', str(project / 'scripts/03-prefix.sh')],
                                 env=env, capture_output=True, text=True)
     assert dependency.returncode == 37 and 'verb:win11' not in calls.read_text(), dependency.stderr
+
+    # Verify recovery only for the known missing .NET 4.0 native file.
+    archive = base / 'cache/dotnet48/ndp48-x86-x64-allos-enu.exe'
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b'test .NET installer')
+    script = project / 'scripts/03-prefix.sh'
+    script.write_text(script.read_text().replace(
+        '95889d6de3f2070c07790ad6cf2000d33d9a1bdfc6a381725ab82ab1c314fd53',
+        hashlib.sha256(archive.read_bytes()).hexdigest()))
+    executable(base / 'bin/winetricks',
+               'print -r -- "verb:$3" >> "$SW_SETUP_TEST_CALLS"\n'
+               'if [[ "$3" == dotnet48 ]]; then print -r -- "$SW_DOTNET_FAILURE"; exit 37; fi\n')
+    executable(base / 'bin/wine',
+               'print -r -- "wine:$1" >> "$SW_SETUP_TEST_CALLS"\n'
+               'if [[ "$1" == */ndp48-x86-x64-allos-enu.exe ]]; then\n'
+               '  files="$WINEPREFIX/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319"\n'
+               '  mkdir -p "$files"; touch "$files/ngen.exe"\n'
+               'elif [[ "$1 $2" == "reg query" ]]; then print "    Release    REG_DWORD    0x80eb1"; fi\n')
+    calls.unlink()
+    generic = subprocess.run(['zsh', str(script)], env=dict(env, SW_DOTNET_FAILURE='download error'),
+                             capture_output=True, text=True)
+    assert generic.returncode == 37 and str(archive) not in calls.read_text(), generic.stderr
+    calls.unlink()
+    recovered = subprocess.run(['zsh', str(script)],
+                               env=dict(env, SW_DOTNET_FAILURE='warning: dotnet40 install completed, but installed file missing'),
+                               capture_output=True, text=True)
+    assert recovered.returncode == 0, recovered.stderr
+    assert f'wine:{archive}' in calls.read_text().splitlines() and 'verb:win11' in calls.read_text()
 
 # Also refuse an existing Launcher first discovered after its image is attached.
 with TemporaryDirectory(prefix='sw-mounted-setup-check-') as directory:

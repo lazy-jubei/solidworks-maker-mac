@@ -20,6 +20,39 @@ run_verb() {
     return "$verb_result"
   fi
 }
+
+install_dotnet() {
+  local dotnet_status archive release full_key wow64_key
+  if run_verb dotnet48; then
+    return
+  else
+    dotnet_status=$?
+  fi
+  # Some fresh WoW64 prefixes unpack .NET 4.0 without installing it. Winetricks
+  # has already downloaded the full 4.8 installer, which can install directly.
+  grep -Fq 'warning: dotnet40 install completed, but installed file' "$LOG/winetricks-dotnet48.log" ||
+    return "$dotnet_status"
+  archive="$W_CACHE/dotnet48/ndp48-x86-x64-allos-enu.exe"
+  [[ -f "$archive" ]] || return "$dotnet_status"
+  printf '%s  %s\n' 95889d6de3f2070c07790ad6cf2000d33d9a1bdfc6a381725ab82ab1c314fd53 "$archive" |
+    shasum -a 256 -c -
+  full_key='HKLM\Software\Microsoft\NET Framework Setup\NDP\v4\Full'
+  wow64_key='HKLM\Software\WOW6432Node\Microsoft\NET Framework Setup\NDP\v4\Full'
+  wine reg delete 'HKCU\Software\Wine\DllOverrides' /v mscoree /f >/dev/null 2>&1 || true
+  wine reg delete "$full_key" /v Install /f >/dev/null 2>&1 || true
+  wine reg delete "$wow64_key" /v Install /f >/dev/null 2>&1 || true
+  wine winecfg -v win7
+  WINEDLLOVERRIDES='fusion=b' wine "$archive" /sfxlang:1027 /q /norestart > "$LOG/dotnet48-direct.log" 2>&1
+  wineserver -w
+  release="$(wine reg query "$full_key" /v Release | tr -d '\r' | awk '$1 == "Release" && $2 == "REG_DWORD" {print $3}')"
+  if [[ ! "$release" =~ '^0x[0-9a-fA-F]+$' ]] || (( release < 528040 )) ||
+     [[ ! -f "$WINEPREFIX/drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/ngen.exe" ]]; then
+    print -u2 'The .NET 4.8 installer did not register a complete runtime. See logs/dotnet48-direct.log.'
+    return 1
+  fi
+  wine reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /t REG_SZ /d native /f
+}
+
 # Create the prefix once, so the lanes don't both initialise it.
 echo "=== create prefix $(date +%T)"
 wine wineboot -i > "$LOG/prefix-create.log" 2>&1
@@ -28,9 +61,9 @@ fonts_pid=''
 trap 'rc=$?; if [[ -n "$fonts_pid" ]]; then kill "$fonts_pid" 2>/dev/null || true; fi; exit $rc' EXIT
 run_verb corefonts &
 fonts_pid=$!
-for verb in vcrun2022 dotnet48 msxml6; do
-  run_verb "$verb"
-done
+run_verb vcrun2022
+install_dotnet
+run_verb msxml6
 wait "$fonts_pid" || exit $?
 fonts_pid=''
 wineserver -w
