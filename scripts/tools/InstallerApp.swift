@@ -544,7 +544,7 @@ struct PageView: View {
                 paragraph("Choose your existing Wine disk image, or reinstall SolidWorks.")
             case .working:
                 heading(installer.updating ? "Update SolidWorks Maker" : installer.step.title)
-                paragraph(installer.updating ? "Updating the selected components. Your SOLIDWORKS installation and CAD files are kept." : installer.step.explanation)
+                paragraph(installer.updating ? "Updating SolidWorks Maker. Your SOLIDWORKS installation and CAD files are kept." : installer.step.explanation)
                     .foregroundStyle(.secondary)
                 Text(sentence(installer.stage) + "…")
                     .font(.headline)
@@ -590,10 +590,14 @@ struct PageView: View {
                 paragraph(text)
                 paragraph("This is a separate Chrome window set up to show the Windows downloads. It doesn't change your usual browser.")
                     .foregroundStyle(.secondary)
-                DisclosureGroup("Use a different address") {
-                    TextField("https://", text: $installer.field)
-                        .textFieldStyle(.roundedBorder)
-                        .padding(.top, 6)
+                DisclosureGroup("Advanced") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("SolidWorks Maker dashboard address")
+                            .foregroundStyle(.secondary)
+                        TextField("https://", text: $installer.field)
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    .padding(.top, 6)
                 }
                 .padding(.top, 4)
             case let .msi(text):
