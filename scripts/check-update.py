@@ -194,7 +194,8 @@ exit 2
     calls = base / 'runtime-calls'
     modules = base / 'module-checks'
     env = dict(os.environ, UPDATE_TEST_CALLS=str(calls), UPDATE_TEST_MODULES=str(modules))
-    variables = {'ROOT': project, 'VOL': volume, 'IMAGE': image, 'WINEPREFIX': prefix, 'WINE_APP': app}
+    variables = {'ROOT': project, 'VOL': volume, 'IMAGE': image, 'WINEPREFIX': prefix, 'WINE_APP': app,
+                 'WINE_VERSION': '11.16', 'SW_CONFIG_FILE': project / 'config.local.zsh'}
     put(scripts / 'env.sh', ''.join(f'export {k}={shlex.quote(str(v))}\n' for k, v in variables.items()))
     put(app / 'Contents/Resources/wine/bin/wine', '#!/bin/zsh\nexit 0\n', True)
     put(app / 'Contents/Resources/wine/bin/wineserver', '#!/bin/zsh\nprint -r -- "stop:$1" >> "$UPDATE_TEST_CALLS"\n', True)
@@ -231,5 +232,6 @@ exit 2
     shutil.rmtree(app)
     mismatch = runtime()
     assert mismatch.returncode != 0 and calls.read_text().splitlines() == ['01-storage.sh']
+    assert str(image) in mismatch.stderr and 'SW_IMAGE' in mismatch.stderr
 
 print('Passed: managed update preservation, rollback, obsolete cleanup, unsafe destinations, runtime ordering/failure and active-prefix refusal.')

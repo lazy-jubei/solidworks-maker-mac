@@ -33,6 +33,7 @@ with TemporaryDirectory(prefix='sw-storage-check-') as temporary:
         state, calls = folder / 'state.json', folder / 'calls.jsonl'
         (scripts / 'env.sh').write_text('\n'.join(f'{k}={shlex.quote(str(v))}' for k, v in {
             'ROOT': project, 'IMAGE': image, 'VOL': volume, 'CACHE': cache, 'IMAGE_SIZE': '200g',
+            'SW_CONFIG_FILE': project / 'config.local.zsh',
         }.items()) + '\n')
         images = []
         if case in ('mounted', 'ordinary', 'wrong-image'):
@@ -72,6 +73,11 @@ else:sys.exit('Unexpected hdiutil operation')
         env = dict(os.environ, STORAGE_TEST_STATE=str(state), STORAGE_TEST_CALLS=str(calls),
                    STORAGE_TEST_CASE=case, STORAGE_TEST_FOLDER=str(folder))
         env['PATH'] = str(bin_dir) + os.pathsep + env['PATH']
+        if case == 'fresh':
+            refused = subprocess.run(['zsh', str(scripts / '01-storage.sh'), '--existing'],
+                                     env=env, capture_output=True, text=True)
+            assert refused.returncode != 0 and 'SW_IMAGE' in refused.stderr
+            assert not image.exists() and not volume.exists() and not calls.exists()
         result = subprocess.run(['zsh', str(scripts / '01-storage.sh')], env=env, capture_output=True, text=True)
         operations = [json.loads(line) for line in calls.read_text().splitlines()]
         if case in ('mounted', 'fresh'):

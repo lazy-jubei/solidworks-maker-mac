@@ -8,13 +8,16 @@ source "${0:A:h}/env.sh"
 lock="$ROOT/.sw-update-lock"
 mkdir "$lock" 2>/dev/null || { print -u2 'Another update is running (or left .sw-update-lock after interruption).'; exit 1; }
 trap 'rmdir "$lock"' EXIT
-[[ -d "$IMAGE" ]] || { print -u2 "Existing Wine image not found: $IMAGE"; exit 1; }
-"$ROOT/scripts/01-storage.sh"
-[[ -x "$WINE_APP/Contents/Resources/wine/bin/wine" && -f "$WINEPREFIX/system.reg" ]] || {
-  print -u2 'The existing runtime/prefix does not match this release. Automatic Wine version migration is not supported.'
+storage="$ROOT/scripts/01-storage.sh"
+"$storage" --existing
+wine_bin="$WINE_APP/Contents/Resources/wine/bin"
+if [[ ! -f "$WINEPREFIX/system.reg" || ! -x "$wine_bin/wine" || ! -x "$wine_bin/wineserver" ]]; then
+  print -u2 -- "No complete Wine $WINE_VERSION installation was found in $IMAGE."
+  print -u2 -- "Expected a Wine runtime at $wine_bin and a prefix at $WINEPREFIX."
+  print -u2 -- "If you moved the installation, check SW_IMAGE, SW_VOL and SW_PREFIX in $SW_CONFIG_FILE."
   exit 1
-}
-server="$WINE_APP/Contents/Resources/wine/bin/wineserver"
+fi
+server="$wine_bin/wineserver"
 python3 "$ROOT/scripts/tools/require-stopped.py" "$server"
 mkdir -p "$ROOT/logs"
 # Build prerequisites first. Existing runtime and prefix stay in place.
