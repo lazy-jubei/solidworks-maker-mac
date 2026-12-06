@@ -23,7 +23,7 @@ else
 fi
 # A reinstall starts its steps from the beginning, so don't mark the earlier ones done here.
 if [[ "$choice" == reinstall ]]; then
-  installer_stage launcher 'updating the installer and the SolidWorks app'
+  installer_stage launcher 'preparing the reinstall'
 else
   installer_stage components 'updating the installer and the SolidWorks app'
 fi

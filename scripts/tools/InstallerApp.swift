@@ -42,7 +42,7 @@ enum Step: Int, CaseIterable, Identifiable {
         case .wine: return "Automatic · 20–40 min first time"
         case .launcher: return "Sign in · a few minutes"
         case .components: return "Automatic · a few minutes"
-        case .start: return "Click Install SolidWorks"
+        case .start: return "Click Install"
         case .solidworks: return "In the SolidWorks installer"
         case .finish: return "Add to Applications, sign in"
         }
@@ -54,13 +54,13 @@ enum Step: Int, CaseIterable, Identifiable {
         case .wine:
             return "Setting up Wine, which runs SolidWorks on your Mac. The first time takes 20–40 minutes. After that, about 10 minutes. You can leave this running."
         case .launcher:
-            return "In the Chrome window, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE Launcher. SolidWorks installs through it."
+            return "Get the 3DEXPERIENCE Launcher from your SolidWorks Maker account. SolidWorks installs through it. If it is needed, Chrome opens so you can sign in and download it."
         case .components:
             return "Installing the Launcher and the parts SolidWorks needs to sign in. This takes a few minutes."
         case .start:
-            return "In the Chrome window, click Install SolidWorks."
+            return "In the Chrome window, click Install next to SOLIDWORKS Design."
         case .solidworks:
-            return "Follow the SolidWorks installer in its own window."
+            return "In the SolidWorks installer window, click Next on each page, then Install."
         case .finish:
             return "Adding SolidWorks to Applications, then opening SolidWorks so you can sign in."
         }

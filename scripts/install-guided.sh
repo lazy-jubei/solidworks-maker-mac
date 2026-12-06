@@ -61,9 +61,9 @@ stop_wine() {
   if (( wine_started )); then wineserver -k 2>/dev/null || true; wine_started=0; fi
 }
 install_text='1. In the Chrome window, sign in to your SolidWorks Maker account if asked.
-2. Click Install SolidWorks.
-3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
-4. If the SolidWorks installer does not open within a minute, click Install SolidWorks again.
+2. Click Install next to SOLIDWORKS Design.
+3. If Chrome asks to allow access to the Launcher or devices on your network, click Allow.
+4. If the SolidWorks installer does not open within a minute, click Install again.
 5. Follow the SolidWorks installer when it opens.'
 # Windows programs that run in the background of any prefix, never the SOLIDWORKS installer.
 background_programs=(services winedevice svchost plugplay rpcss explorer conhost start wineboot
@@ -122,16 +122,16 @@ watch_launcher_trust() {
 await_solidworks_app() {
   local start_title='Install SolidWorks from Chrome'
   local start_text='1. In the Chrome window, sign in to your SolidWorks Maker account if asked.
-2. Click Install SolidWorks.
-3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
-4. If the SolidWorks installer does not open within a minute, click Install SolidWorks again.
+2. Click Install next to SOLIDWORKS Design.
+3. If Chrome asks to allow access to the Launcher or devices on your network, click Allow.
+4. If the SolidWorks installer does not open within a minute, click Install again.
 
 This step continues on its own when the installer opens.'
   local phase=start found program requests0 requests noted=0 gone=0 clicks0 clicked=0
   requests0="$(launcher_requests)"
   clicks0="$(launcher_install_clicks)"
   installer_stage start 'waiting for you in Chrome'
-  installer_emit wait "$start_title" "$start_text" 'Waiting for you to click Install SolidWorks.' browser
+  installer_emit wait "$start_title" "$start_text" 'Waiting for you to click Install next to SOLIDWORKS Design.' browser
   local reply
   while true; do
     # The window's Relaunch Chrome button arrives while this step is waiting.
@@ -140,7 +140,7 @@ This step continues on its own when the installer opens.'
     if (( ! clicked )) && (( $(launcher_install_clicks) > clicks0 )); then
       # The click is also a request, so skip the earlier "connected, click Install" note.
       clicked=1 noted=1
-      installer_notify 'Install SolidWorks was clicked. Waiting for the SolidWorks installer to open. If it does not open within a minute, click Install SolidWorks again.'
+      installer_notify 'Install was clicked. Waiting for the SolidWorks installer to open. If it does not open within a minute, click Install again.'
     fi
     found=''
     if (( clicked )) || [[ "$phase" != start ]]; then found="$(installer_programs | head -n 1)"; fi
@@ -150,7 +150,7 @@ This step continues on its own when the installer opens.'
       if [[ "$phase" == start ]]; then
         phase=installing
         installer_stage solidworks 'installing SolidWorks'
-        installer_emit wait 'Installing SolidWorks' "Follow the SolidWorks installer in its own window. It downloads several gigabytes, so this can take a while.
+        installer_emit wait 'Installing SolidWorks' "In the SolidWorks installer window, click Next on each page (the choices it shows are fine), then Install. It downloads several gigabytes, so this can take a while.
 
 This step continues on its own when the installer is done." "Running $program"
       elif [[ -f "$shortcut" ]]; then
@@ -163,13 +163,13 @@ This step continues on its own when the installer is done." "Running $program"
       if (( ++gone >= 7 )); then
         phase=start gone=0 clicked=0 clicks0="$(launcher_install_clicks)"
         installer_stage start 'waiting for you in Chrome'
-        installer_emit wait "$start_title" "$start_text" 'The installer closed before SolidWorks finished installing. Click Install SolidWorks again.' browser
+        installer_emit wait "$start_title" "$start_text" 'The installer closed before SolidWorks finished installing. Click Install again.' browser
       fi
     elif (( ! noted )); then
       requests="$(launcher_requests)"
       if (( requests > requests0 )); then
         noted=1
-        installer_notify 'Chrome is connected to the Launcher. Click Install SolidWorks.'
+        installer_notify 'Chrome is connected to the Launcher. Click Install next to SOLIDWORKS Design.'
       fi
     fi
     sleep "${SW_WATCH_INTERVAL:-3}"
@@ -190,7 +190,7 @@ welcome='This installs SolidWorks Maker on your Mac.
 
 You only need to do two things, each in a Chrome window that opens only then:
 1. At the start, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE Launcher. This is skipped if you already downloaded it.
-2. At the end, sign in if asked and click Install SolidWorks.
+2. At the end, sign in if asked and click Install next to SOLIDWORKS Design.
 
 Everything in between runs on its own. Preparing Wine takes 20–40 minutes the first time; SolidWorks itself then takes about an hour to download and install.'
 if [[ -f "$shortcut" ]]; then
@@ -288,9 +288,9 @@ if [[ ! -f "$shortcut" ]]; then
   trust_watcher=$!
   installer_stage start 'opening Chrome'
   dashboard_steps='1. Sign in to your SolidWorks Maker account if asked.
-2. Click Install SolidWorks.
-3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
-4. If the SolidWorks installer does not open within a minute, click Install SolidWorks again.'
+2. Click Install next to SOLIDWORKS Design.
+3. If Chrome asks to allow access to the Launcher or devices on your network, click Allow.
+4. If the SolidWorks installer does not open within a minute, click Install again.'
   open_browser
   if [[ "$installer_ui" == app ]]; then
     await_solidworks_app

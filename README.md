@@ -13,8 +13,11 @@ Paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/lazy-jubei/solidworks-maker-mac/main/install.sh -o /tmp/solidworks-maker-install.sh && zsh /tmp/solidworks-maker-install.sh
 ```
 
-Sign in to your SolidWorks Maker account in the Chrome window that opens and download the
-3DEXPERIENCE Launcher. When setup finishes, open **SolidWorks** from Applications.
+The installer window walks you through setup, and Chrome opens only for the two steps that
+need it. First, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE
+Launcher. Near the end, click **Install** next to **SOLIDWORKS Design** (and **Allow** if Chrome
+asks), then click **Next** through the SolidWorks installer. When setup finishes, open
+**SolidWorks** from Applications.
 
 ![The SolidWorks Maker installer window](assets/installer.png)
 
