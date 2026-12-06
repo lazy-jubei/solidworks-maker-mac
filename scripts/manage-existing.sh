@@ -21,7 +21,12 @@ if zsh "$release_root/scripts/installation-complete.sh"; then
 else
   choice=update-wine
 fi
-installer_stage components 'updating the installer and the SolidWorks app'
+# A reinstall starts its steps from the beginning, so don't mark the earlier ones done here.
+if [[ "$choice" == reinstall ]]; then
+  installer_stage launcher 'updating the installer and the SolidWorks app'
+else
+  installer_stage components 'updating the installer and the SolidWorks app'
+fi
 lock="$ROOT/.sw-update-lock"
 mkdir "$lock" 2>/dev/null || { print -u2 'Another update is running.'; exit 1; }
 trap 'set +e; exit 143' TERM HUP INT
