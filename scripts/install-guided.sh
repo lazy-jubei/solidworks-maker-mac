@@ -196,6 +196,15 @@ Everything in between runs on its own. Preparing Wine takes 20–40 minutes the 
 if [[ -f "$shortcut" ]]; then
   if [[ "${SW_INSTALLER_REINSTALL:-0}" != 1 ]]; then
     choice="$(installer_existing_choice)"
+    if [[ "$choice" == uninstall ]]; then
+      installer_uninstall "$ROOT"
+      if [[ "$installer_ui" == app ]]; then
+        installer_emit finished 'SolidWorks Maker was uninstalled. Everything removed is in the Trash until you empty it.'
+      else
+        installer_message 'SolidWorks Maker was uninstalled. Everything removed is in the Trash until you empty it.' 'Close'
+      fi
+      exit 0
+    fi
     if [[ "$choice" != reinstall ]]; then
       installer_stage components 'updating the installer and the SolidWorks app'
       SW_INSTALL_DIR="$ROOT" zsh "$ROOT/install.sh" --update
@@ -222,7 +231,7 @@ if [[ -f "$shortcut" ]]; then
 
 Quit SolidWorks first. To just open it, quit this installer and open SolidWorks from Applications." 'Delete and Reinstall' 'Reinstall SolidWorks?'
 else
-  installer_message "$welcome" 'Start' 'Welcome'
+  installer_welcome "$welcome"
 fi
 
 # Chrome is only open while you need it: to download the Launcher (skipped when it's already

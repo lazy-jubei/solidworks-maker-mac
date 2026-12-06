@@ -86,22 +86,115 @@ installer_existing_choice() {
     choice="$(installer_app_read)"
   elif (( installer_gui )); then
     choice="$(installer_osascript 'on run argv
-  set answer to display dialog "Existing setup files were found. Update keeps your SOLIDWORKS installation, settings and CAD files. Quit SolidWorks first." with title "SolidWorks setup files found" buttons {"Quit", "Reinstall…", "Update"} default button 3 cancel button 1
-  if button returned of answer is "Reinstall…" then return "reinstall"
-  return "update"
+  set answer to display dialog "Existing setup files were found. Update keeps your SOLIDWORKS installation, settings and CAD files. Quit SolidWorks first." with title "SolidWorks setup files found" buttons {"Quit", "Reinstall or Uninstall…", "Update"} default button 3 cancel button 1
+  if button returned of answer is "Update" then return "update"
+  set other to display dialog "Reinstall deletes SolidWorks and installs everything again. Uninstall moves SolidWorks Maker to the Trash." with title "SolidWorks setup files found" buttons {"Cancel", "Uninstall…", "Reinstall…"} default button 1 cancel button 1
+  if button returned of other is "Uninstall…" then return "uninstall"
+  return "reinstall"
 end run')"
   else
     print -u2 'SolidWorks setup files found. Update keeps any existing installation, settings and CAD files.'
-    print -u2 'Quit SolidWorks first. Choose: update (default), reinstall, or quit.'
+    print -u2 'Quit SolidWorks first. Choose: update (default), reinstall, uninstall, or quit.'
     read -r 'choice?Choice [update]: '
     choice="${choice:-update}"
   fi
   # An update always includes Wine patches and browser graphics, so it can't leave them behind.
   case "$choice" in update|update-wine) print update-wine ;;
     reinstall) print reinstall ;;
+    uninstall) print uninstall ;;
     quit|@@quit) exit 130 ;;
     *) print -u2 'Unknown update choice; nothing changed.'; return 2 ;;
   esac
+}
+
+# installer_uninstall <folder>: show what goes to the Trash, ask, then uninstall that
+# installation with this release's uninstall.sh. Quit leaves everything in place.
+installer_uninstall() {
+  local target="$1" script="${installer_ui_dir:h}/uninstall.sh" list
+  if ! list="$(zsh "$script" --list "$target" 2>&1)"; then
+    installer_message "$list
+
+Choose the folder that contains install.sh and a scripts folder." 'Back' 'Not a SolidWorks Maker installation'
+    return 1
+  fi
+  installer_message "Uninstalling moves these to the Trash, where you can still restore them until you empty it:
+
+$list
+
+This removes SOLIDWORKS, its settings and any files saved inside Wine (on its disk image). CAD files you saved on your Mac outside the disk image are kept.
+
+Quit SolidWorks first. To keep everything, click Quit." 'Move to Trash' 'Uninstall SolidWorks Maker?'
+  installer_stage finish 'uninstalling SolidWorks Maker'
+  zsh "$script" "$target"
+}
+
+# installer_welcome <text>: the first page of a new install. When an earlier installation is
+# found (find-installation.py: the default folder, the SolidWorks app, the folder earlier
+# releases used, the mounted disk image), it also offers to uninstall that first; when only
+# signs of one are found, Uninstall asks for its folder. Returns once Start is chosen.
+installer_welcome() {
+  local text="$1" found target how note reply done_note=''
+  while true; do
+    found=("${(@f)$(python3 "$installer_ui_dir/find-installation.py" --exclude "$ROOT" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    data = {}
+if data.get("found"):
+    print(data["found"][0]["root"]); print(data["found"][0]["how"])
+elif data.get("traces"):
+    print("@@ask"); print(data["traces"][0]["how"])
+else:
+    print(); print()
+')}")
+    target="${found[1]:-}" how="${found[2]:-}"
+    if [[ -z "$target" ]]; then
+      installer_message "${done_note:+$done_note
+
+}$text" 'Start' 'Welcome'
+      return 0
+    fi
+    if [[ "$target" == @@ask ]]; then
+      note="There are signs of an earlier SolidWorks Maker installation ($how), but its folder wasn't found. To remove it first, click Uninstall… and choose its folder."
+    else
+      note="An earlier SolidWorks Maker installation was found ($how):
+$target
+To remove it first, click Uninstall…. Otherwise click Start to install alongside it."
+    fi
+    if [[ "$installer_ui" == app ]]; then
+      installer_emit message 'Start' 'Welcome' "${done_note:+$done_note
+
+}$text
+
+$note" '' "$target"
+      reply="$(installer_app_read)"
+    elif (( installer_gui )); then
+      reply="$(installer_osascript '
+on run argv
+  set answer to display dialog (item 1 of argv) with title (item 3 of argv) buttons {"Quit", "Uninstall…", "Start"} default button 3 cancel button 1 with icon note
+  if button returned of answer is "Start" then return "ok"
+  if item 2 of argv is not "@@ask" then return "@@uninstall " & (item 2 of argv)
+  return "@@uninstall " & (POSIX path of (choose folder with prompt "Choose the SolidWorks Maker folder to uninstall"))
+end run' "$text
+
+$note" "$target" "$installer_title")"
+    else
+      print -r -- "$text"$'\n\n'"$note"
+      read -r "reply?Type uninstall to remove it, or press Return to start: "
+      if [[ "$reply" == uninstall ]]; then
+        [[ "$target" != @@ask ]] || read -r "target?Folder to uninstall: "
+        reply="@@uninstall ${(Q)target}"
+      fi
+    fi
+    if [[ "$reply" != "@@uninstall "* ]]; then return 0; fi
+    if installer_uninstall "${reply#@@uninstall }"; then
+      done_note='The earlier installation was moved to the Trash.'
+    else
+      done_note='The uninstall did not finish. Details are in the Terminal panel.'
+    fi
+    installer_stage launcher 'checking for an earlier install'
+  done
 }
 
 # App mode: messages to the window are tab-separated lines on stderr starting with @@sw
