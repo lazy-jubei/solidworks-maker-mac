@@ -71,7 +71,8 @@ enum Page: Equatable {
     case working
     case existing
     case missingInstallation(image: String)
-    case message(title: String, text: String, button: String, waitFor: String)
+    // uninstall: nil for no Uninstall button; "" to ask for the folder; else the folder found.
+    case message(title: String, text: String, button: String, waitFor: String, uninstall: String?)
     // The script is watching for something to happen; no answer is needed.
     case waiting(title: String, text: String)
     case url(text: String)
@@ -248,7 +249,9 @@ final class Installer: ObservableObject {
             status = at(3)
             if at(4) == "browser" { showBrowser() }
         case "message":
-            page = .message(title: at(2), text: at(3), button: at(1), waitFor: at(4))
+            let target = at(5)
+            page = .message(title: at(2), text: at(3), button: at(1), waitFor: at(4),
+                            uninstall: target.isEmpty ? nil : target == "@@ask" ? "" : target)
             checkWait()
         case "url":
             field = at(1)
@@ -326,7 +329,7 @@ final class Installer: ObservableObject {
 
     // A message can name a file (the SOLIDWORKS shortcut) that must exist before continuing.
     func checkWait() {
-        guard case let .message(_, _, _, waitFor) = page else { return }
+        guard case let .message(_, _, _, waitFor, _) = page else { return }
         waitFound = waitFor.isEmpty || FileManager.default.fileExists(atPath: waitFor)
     }
 
@@ -385,6 +388,23 @@ final class Installer: ObservableObject {
         if panel.runModal() == .OK, let url = panel.url {
             reply(url.path)
         }
+    }
+
+    // Uninstall an installation found elsewhere; with no folder known, ask for it.
+    func uninstall(_ folder: String) {
+        var target = folder
+        if target.isEmpty {
+            let panel = NSOpenPanel()
+            panel.message = "Choose the SolidWorks Maker folder to uninstall (the one with install.sh and a scripts folder)."
+            panel.prompt = "Choose"
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            target = url.path
+        }
+        reply("@@uninstall " + target)
     }
 
     func retry() {
@@ -573,7 +593,7 @@ struct PageView: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-            case let .message(title, text, _, waitFor):
+            case let .message(title, text, _, waitFor, _):
                 heading(title.isEmpty ? installer.step.title : title)
                 paragraph(text)
                 if !waitFor.isEmpty {
@@ -726,6 +746,7 @@ struct BottomBar: View {
             Spacer()
             switch installer.page {
             case .existing:
+                Button("Uninstall…") { installer.reply("uninstall") }
                 Button("Reinstall…") { installer.reply("reinstall") }
                 primary("Update") { installer.reply("update-wine") }
             case .missingInstallation:
@@ -735,9 +756,12 @@ struct BottomBar: View {
                 EmptyView()
             case .waiting:
                 chromeButton
-            case let .message(_, _, button, waitFor):
+            case let .message(_, _, button, waitFor, uninstall):
                 if !waitFor.isEmpty && installer.chromeRunning {
                     Button("Show Chrome") { installer.showBrowser() }
+                }
+                if let uninstall {
+                    Button("Uninstall…") { installer.uninstall(uninstall) }
                 }
                 primary(button) { installer.reply("ok") }
                     .disabled(!installer.waitFound)

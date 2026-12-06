@@ -62,6 +62,7 @@ subprocess.run([sys.executable,str(root/'scripts/check-toolchain.py')],check=Tru
 subprocess.run([sys.executable,str(root/'scripts/check-storage.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-installer.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-update.py')],check=True)
+subprocess.run([sys.executable,str(root/'scripts/check-uninstall.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-host-architecture.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-single-launch.py')],check=True)
 subprocess.run([sys.executable,str(root/'scripts/check-launcher-teardown.py')],check=True)

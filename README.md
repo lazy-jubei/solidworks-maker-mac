@@ -27,6 +27,14 @@ Run the [install command](#install) again and click **Update**. Your SOLIDWORKS 
 settings and CAD files are kept. Quit SOLIDWORKS first: the update also rebuilds the Wine
 patches and browser graphics.
 
+## Uninstall
+
+Run the [install command](#install) again and click **Uninstall…**. The installer finds the
+installation (its usual folder, the SolidWorks app in Applications, or the mounted disk image)
+or asks you to choose its folder, lists what it removes, and moves everything to the Trash, so
+you can restore it until you empty the Trash. This includes SOLIDWORKS and anything saved
+inside Wine; CAD files saved on your Mac outside the disk image are kept.
+
 ## Details
 
 The installer builds a patched Wine 11.16, then opens the Makers dashboard in a separate Chrome

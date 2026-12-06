@@ -21,6 +21,17 @@ if zsh "$release_root/scripts/installation-complete.sh"; then
 else
   choice=update-wine
 fi
+if [[ "$choice" == uninstall ]]; then
+  # Run from the downloaded release: the installed copy is what goes to the Trash.
+  stage='uninstalling SolidWorks Maker'
+  installer_uninstall "$ROOT"
+  if [[ "$installer_ui" == app ]]; then
+    installer_emit finished 'SolidWorks Maker was uninstalled. Everything removed is in the Trash until you empty it.'
+  else
+    installer_message 'SolidWorks Maker was uninstalled. Everything removed is in the Trash until you empty it.' 'Close'
+  fi
+  exit 0
+fi
 # A reinstall starts its steps from the beginning, so don't mark the earlier ones done here.
 if [[ "$choice" == reinstall ]]; then
   installer_stage launcher 'preparing the reinstall'
