@@ -93,6 +93,9 @@ else:sys.exit('Unexpected hdiutil operation')
         else:
             assert result.returncode != 0, case
             assert not (volume / 'tmp').exists() and not (volume / 'bin').exists()
+            if case == 'wrong-image':
+                # Never ejected: the refusal names the other image and both ways on.
+                assert 'other.sparsebundle' in result.stderr and 'SW_IMAGE=' in result.stderr
             if case != 'bad-attach':
                 assert not cache.exists() and all(op[0] == 'info' for op in operations)
             if case in ('ordinary', 'wrong-image'):
@@ -104,4 +107,4 @@ else:sys.exit('Unexpected hdiutil operation')
                               str(base / 'mounted/image.sparsebundle'),
                               str(base / 'mounted/mounted volume')) == 'mounted'
 
-print('Passed: matching/fresh mounts, explicit mount point, alias paths, ordinary/foreign mounts, attached-elsewhere and post-attach refusal.')
+print('Passed: matching/fresh mounts, explicit mount point, alias paths, ordinary mounts, foreign images named and left mounted, attached-elsewhere and post-attach refusal.')

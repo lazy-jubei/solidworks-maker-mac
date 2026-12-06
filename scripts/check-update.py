@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import struct
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
@@ -269,4 +270,61 @@ exit 2
     assert confirmed.returncode == 20 and 'Delete and Reinstall' in confirmed.stderr
     assert (prefix / 'drive_c/models/keep.SLDPRT').read_text() == 'CAD'
 
-print('Passed: managed update preservation, rollback, obsolete cleanup, unsafe destinations, runtime ordering/failure and active-prefix refusal.')
+    # A new install folder whose own image is missing adopts the complete installation on the
+    # image already mounted at its mount point (the earlier install's), with the real env.sh,
+    # storage step and mount tool, and a fake hdiutil. Ambiguous images are left alone.
+    adopt = base / 'adopt'
+    project = adopt / 'new install'
+    shutil.copytree(ROOT / 'scripts/tools', project / 'scripts/tools', ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+    for name in ['env.sh', '01-storage.sh', 'update-wine.sh']:
+        shutil.copy2(ROOT / 'scripts' / name, project / 'scripts' / name)
+    put(project / 'scripts/tools/require-stopped.py', 'import sys\nsys.exit(9)\n')
+    old_image, volume = adopt / 'old install/swwine.sparsebundle', adopt / 'SWWine'
+    put(old_image / 'Info.plist', 'plist')
+    arguments = '-tenant=TENANT1 -3DRegistryURL=https://eu1-makers-registry.3dexperience.3ds.com'
+    link = (struct.pack('<I', 0x4c) + bytes.fromhex('0114020000000000c000000000000046')
+            + struct.pack('<I', 32) + bytes(52) + struct.pack('<H', len(arguments)) + arguments.encode('cp1252'))
+    def installation(name):
+        prefix = volume / name
+        put(prefix / 'system.reg', 'registry')
+        (prefix / 'drive_c/users/Public/Desktop').mkdir(parents=True)
+        (prefix / 'drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk').write_bytes(link)
+        put(prefix / 'drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS/sldworks.exe')
+    installation('prefix-qa')
+    put(volume / 'prefix-template-11.16/system.reg', 'registry')  # prepared, nothing installed
+    config = project / 'config.local.zsh'
+    placeholder = f"export SW_TENANT='YOUR_TENANT_ID'\nexport SW_VOL={shlex.quote(str(volume))}\n"
+    fakebin = adopt / 'bin'
+    put(fakebin / 'hdiutil', '#!/usr/bin/env python3\nimport plistlib,sys\n'
+        f'assert sys.argv[1:] == ["info", "-plist"], sys.argv\n'
+        f'sys.stdout.buffer.write(plistlib.dumps({{"images": [{{"image-path": {str(old_image)!r}, '
+        f'"system-entities": [{{"mount-point": {str(volume)!r}}}]}}]}}))\n', True)
+    adopt_env = dict(os.environ, SW_LOCAL_SUPPORT=str(adopt / 'support'), PATH=f'{fakebin}{os.pathsep}{os.environ["PATH"]}')
+    for name in ['SW_IMAGE', 'SW_VOL', 'SW_PREFIX', 'SW_PROJECT_ROOT', 'SW_CONFIG_FILE', 'SW_INSTALLER_UI']:
+        adopt_env.pop(name, None)
+    def adopting():
+        return subprocess.run(['zsh', str(project / 'scripts/update-wine.sh')], env=adopt_env, capture_output=True, text=True)
+    config.write_text(placeholder)
+    adopted = adopting()
+    # 9: the fake require-stopped ends the run right after the storage decision.
+    assert adopted.returncode == 9, adopted.stderr
+    assert 'Using the SOLIDWORKS installation' in adopted.stdout, adopted.stdout
+    def saved():
+        return subprocess.run(['zsh', '-c', f'source {shlex.quote(str(config))}; print -r -- "$SW_IMAGE|$SW_VOL|${{SW_PREFIX-}}|$SW_TENANT"'],
+                              env={'PATH': os.environ['PATH']}, capture_output=True, text=True, check=True).stdout.strip()
+    assert saved() == f'{old_image}|{volume}|{volume}/prefix-qa|TENANT1', saved()
+    assert not list(project.glob('.sw-image-config.*')) and not (project / '.sw-update-lock').exists()
+    # Two installations and no standard one: nothing is guessed or changed.
+    installation('prefix-other')
+    config.write_text(placeholder)
+    ambiguous = adopting()
+    assert ambiguous.returncode == 1 and 'No complete SOLIDWORKS installation' in ambiguous.stderr, ambiguous.stderr
+    assert config.read_text() == placeholder
+    assert not list(project.glob('.sw-image-config.*')) and not (project / '.sw-update-lock').exists()
+    # The standard prefix wins over other complete ones, and needs no SW_PREFIX.
+    installation('prefix-11.16')
+    adopted = adopting()
+    assert adopted.returncode == 9, adopted.stderr
+    assert saved() == f'{old_image}|{volume}||TENANT1', saved()
+
+print('Passed: managed update preservation, rollback, obsolete cleanup, unsafe destinations, runtime ordering/failure and active-prefix refusal, adopting the mounted earlier installation.')
