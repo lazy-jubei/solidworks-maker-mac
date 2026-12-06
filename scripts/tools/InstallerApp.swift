@@ -75,7 +75,7 @@ enum Page: Equatable {
     // The script is watching for something to happen; no answer is needed.
     case waiting(title: String, text: String)
     case url(text: String)
-    case msi(text: String)
+    case msi(text: String, browser: Bool)
     case failed(stage: String)
     case finished(text: String)
 }
@@ -253,7 +253,7 @@ final class Installer: ObservableObject {
             page = .url(text: at(2))
         case "msi":
             field = at(1)
-            page = .msi(text: at(2))
+            page = .msi(text: at(2), browser: at(3) == "browser")
             checkMSI()
         case "failed":
             failedStage = at(1)
@@ -345,7 +345,7 @@ final class Installer: ObservableObject {
     // Steps that need Chrome offer Relaunch Chrome when it has been closed.
     var needsChrome: Bool {
         switch page {
-        case .msi: return true
+        case let .msi(_, browser): return browser
         case .waiting: return step == .start
         default: return false
         }
@@ -611,7 +611,7 @@ struct PageView: View {
                     .padding(.top, 6)
                 }
                 .padding(.top, 4)
-            case let .msi(text):
+            case let .msi(text, _):
                 heading("Download the Launcher")
                 paragraph(text)
                 HStack {

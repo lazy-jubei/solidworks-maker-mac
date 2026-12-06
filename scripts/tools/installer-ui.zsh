@@ -206,8 +206,9 @@ end run' "$text" "$SW_MAKERS_URL" "$installer_title")"
   print -r -- "$url"
 }
 
-# installer_choose_msi: prints the path of the downloaded Launcher MSI. The field starts at
-# the browser's usual download location; Browse… opens a file picker in Downloads.
+# installer_choose_msi [found]: prints the path of the downloaded Launcher MSI. The field starts
+# at the browser's usual download location; Browse… opens a file picker in Downloads. With
+# "found", the Launcher was already downloaded and no Chrome window was opened for it.
 installer_choose_msi() {
   local default="${SW_LAUNCHER_MSI:-$HOME/Downloads/3DEXPERIENCELauncher.msi}"
   # A reinstall can reuse the copy kept from the last installation.
@@ -215,10 +216,14 @@ installer_choose_msi() {
   if [[ -z "${SW_LAUNCHER_MSI:-}" && ! -f "$default" && -f "$kept" ]]; then default="$kept"; fi
   local text='In the Chrome window, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE Launcher.
 
-When the download is done, click Continue.'
+When the download is done, click Continue.' browser=browser
+  if [[ "${1:-}" == found ]]; then
+    text='Found the 3DEXPERIENCE Launcher you downloaded earlier. Click Continue to use it.'
+    browser=''
+  fi
   local msi
   if [[ "$installer_ui" == app ]]; then
-    installer_emit msi "$default" "$text"
+    installer_emit msi "$default" "$text" "$browser"
     # Relaunch Chrome answers with @@relaunch; keep waiting for the file after it.
     while true; do
       msi="$(installer_app_read)"

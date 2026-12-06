@@ -8,14 +8,12 @@ source "${0:A:h}/env.sh"
 lock="$ROOT/.sw-update-lock"
 mkdir "$lock" 2>/dev/null || { print -u2 'Another update is running (or left .sw-update-lock after interruption).'; exit 1; }
 # Quitting the installer window sends TERM; exit through the EXIT trap so the lock goes too.
-trap 'exit 143' TERM HUP INT
+trap 'set +e; exit 143' TERM HUP INT
 trap 'rmdir "$lock"' EXIT
 storage="$ROOT/scripts/01-storage.sh"
 valid_installation() {
-  local cad="$WINEPREFIX/drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS"
   [[ -f "$WINEPREFIX/system.reg" \
-     && -f "$WINEPREFIX/drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk" \
-     && -f "$cad/sldworks.exe" ]]
+     && -f "$WINEPREFIX/drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk" ]] && sw_cad_release > /dev/null
 }
 if ! "$storage" --existing || ! valid_installation; then
   print -u2 -- "No complete SOLIDWORKS installation was found in $IMAGE."

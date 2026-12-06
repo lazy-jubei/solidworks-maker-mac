@@ -17,7 +17,8 @@ fi
 export SW_REPORT_ARM64=1
 TENANT="${SW_TENANT:?Set SW_TENANT in config.local.zsh from your own SOLIDWORKS shortcut}"
 REGISTRY="${SW_REGISTRY:-https://eu1-makers-registry.3dexperience.3ds.com}"
-W='C:\Program Files\Dassault Systemes\SOLIDWORKS 3DEXPERIENCE R2026x\win_b64\code\bin'
+CAD_RELEASE="$(sw_cad_release)" || { print -u2 "No SOLIDWORKS installation found in $WINEPREFIX."; exit 1; }
+W="C:\\Program Files\\Dassault Systemes\\$CAD_RELEASE\\win_b64\\code\\bin"
 LOG_DIR="${SW_LOG_DIR:-$ROOT/logs}"
 mkdir -p "$LOG_DIR"
 # Truncate once here instead of at the CATSTART line below, so the launcher diagnostics written

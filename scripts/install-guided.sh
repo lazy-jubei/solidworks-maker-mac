@@ -30,9 +30,13 @@ browser_pidfile="$ROOT/logs/dashboard-browser.pid"
 rm -f -- "$browser_pidfile"
 # One Chrome profile for the whole install, so a sign-in can carry over to the Install step.
 export SW_DASHBOARD_PROFILE="$(mktemp -d /private/tmp/dashboard-profile.XXXXXX)"
+# dashboard_steps: the instructions shown along the bottom of the Chrome page for the current step.
+dashboard_steps=''
 open_browser() {
   # Chrome logs a lot; keep it out of the installer's own messages.
-  "$ROOT/scripts/open-dashboard.sh" "$dashboard" < /dev/null >> "$ROOT/logs/dashboard-browser.log" 2>&1 &
+  # Detached (&!): closing it goes through its pid, and as a job of this shell every $(...)
+  # subshell in the waiting loops would inherit it and could be left waiting for it on quit.
+  SW_DASHBOARD_STEPS="$dashboard_steps" "$ROOT/scripts/open-dashboard.sh" "$dashboard" < /dev/null >> "$ROOT/logs/dashboard-browser.log" 2>&1 &!
   print -r -- $! > "$browser_pidfile"
 }
 # The window's Relaunch Chrome button (installer-ui.zsh calls this for the Launcher download).
@@ -59,11 +63,12 @@ stop_wine() {
 install_text='1. In the Chrome window, sign in to your SolidWorks Maker account if asked.
 2. Click Install SolidWorks.
 3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
-4. Follow the SolidWorks installer when it opens.'
+4. If the SolidWorks installer does not open within a minute, click Install SolidWorks again.
+5. Follow the SolidWorks installer when it opens.'
 # Windows programs that run in the background of any prefix, never the SOLIDWORKS installer.
 background_programs=(services winedevice svchost plugplay rpcss explorer conhost start wineboot
   rundll32 winemenubuilder mscorsvw ngen microsoftedgeupdate msedgewebview2 tabtip
-  3dexperiencelauncher 3dexperiencelaunchersystray
+  3dexperiencelauncher 3dexperiencelaunchersystray 3dexperiencelauncherbackbone
   # This installer's own helper (it answers the Launcher's trust prompt).
   confirmdialog
   # Auto-start prefix services (system.reg Type 0x10, Start 2) that outlive the vendor
@@ -88,11 +93,22 @@ launcher_requests() {
   if (( ! ${#files} )); then print 0; return; fi
   cat -- "${files[@]}" < /dev/null 2>/dev/null | grep -c 'Request caught with URL' || true
 }
+# Clicking Install SolidWorks on the dashboard sends the Launcher a "function" request.
+launcher_install_clicks() {
+  local logs="$WINEPREFIX/drive_c/ProgramData/DassaultSystemes/3DEXPERIENCELauncher/logs/3DEXPERIENCELauncher_service"
+  local files=("$logs"/*(N.))
+  if (( ! ${#files} )); then print 0; return; fi
+  cat -- "${files[@]}" < /dev/null 2>/dev/null | grep -c 'HandleConnection\] URL: "function"' || true
+}
 # Clicking Install SolidWorks makes the Launcher ask whether to trust the platform's server.
 # Answer Always, but only for the Launcher's own trust prompt naming a 3dexperience.3ds.com
 # server (the host can't contain another dot, so a look-alike URL doesn't match).
 launcher_trust_pattern='re:trusted third party\.\s+https://[a-z0-9-]+\.3dexperience\.3ds\.com(/\S*)?\s+Please confirm'
 watch_launcher_trust() {
+  # Runs in the background: drop the installer's own exit handling, so stopping it only
+  # stops this loop (and can't run the installer's cleanup or keep its output open).
+  trap - EXIT
+  trap 'set +e; exit 0' HUP INT TERM
   while true; do
     wine "$VOL/tools/ConfirmDialog.exe" '3DEXPERIENCE Launcher' "$launcher_trust_pattern" Always \
       < /dev/null 2>/dev/null | grep '^clicked' >> "$ROOT/logs/launcher-trust.log" || true
@@ -107,17 +123,26 @@ await_solidworks_app() {
   local start_text='1. In the Chrome window, sign in to your SolidWorks Maker account if asked.
 2. Click Install SolidWorks.
 3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
+4. If the SolidWorks installer does not open within a minute, click Install SolidWorks again.
 
 This step continues on its own when the installer opens.'
-  local phase=start found program requests0 requests noted=0 gone=0
+  local phase=start found program requests0 requests noted=0 gone=0 clicks0 clicked=0
   requests0="$(launcher_requests)"
+  clicks0="$(launcher_install_clicks)"
   installer_stage start 'waiting for you in Chrome'
   installer_emit wait "$start_title" "$start_text" 'Waiting for you to click Install SolidWorks.' browser
   local reply
   while true; do
     # The window's Relaunch Chrome button arrives while this step is waiting.
     if read -r -t 0 reply && [[ "$reply" == @@relaunch ]]; then installer_reopen_browser; fi
-    found="$(installer_programs | head -n 1)"
+    # Until Install SolidWorks has been clicked, nothing else counts as the installer starting.
+    if (( ! clicked )) && (( $(launcher_install_clicks) > clicks0 )); then
+      clicked=1
+      # On a new install the first click can be used up by the Launcher's first-time checks.
+      installer_notify 'Install SolidWorks was clicked. Waiting for the SolidWorks installer to open. If it does not open within a minute, click Install SolidWorks again.'
+    fi
+    found=''
+    if (( clicked )) || [[ "$phase" != start ]]; then found="$(installer_programs | head -n 1)"; fi
     program="${found#* }"
     if [[ -n "$found" ]]; then
       gone=0
@@ -135,7 +160,7 @@ This step continues on its own when the installer is done." "Running $program"
     elif [[ "$phase" == installing ]]; then
       # Installers hand over between programs; only a lasting absence means it closed.
       if (( ++gone >= 7 )); then
-        phase=start gone=0
+        phase=start gone=0 clicked=0 clicks0="$(launcher_install_clicks)"
         installer_stage start 'waiting for you in Chrome'
         installer_emit wait "$start_title" "$start_text" 'The installer closed before SolidWorks finished installing. Click Install SolidWorks again.' browser
       fi
@@ -150,7 +175,9 @@ This step continues on its own when the installer is done." "Running $program"
   done
 }
 trap 'rc=$?; if [[ -n "$trust_watcher" ]]; then kill "$trust_watcher" 2>/dev/null || true; fi; close_dashboard; /bin/rm -rf -- "$SW_DASHBOARD_PROFILE"; if (( rc != 0 )); then stop_wine; fi; if (( rc != 0 && rc != 130 )); then installer_failed "$stage"; fi' EXIT
-trap 'exit 130' HUP INT TERM
+# set +e: with errexit on, zsh skips the EXIT trap after an exit from a signal trap that
+# fires inside a function (such as the waiting loops), leaving Chrome and the watcher running.
+trap 'set +e; exit 130' HUP INT TERM
 
 # Every run installs into a new Wine prefix: the previous one is deleted first. The Wine
 # build stays cached on the Mac, and a clean prepared prefix is kept on the disk image,
@@ -200,15 +227,18 @@ fi
 # Chrome is only open while you need it: to download the Launcher (skipped when it's already
 # downloaded) and at the end to click Install SolidWorks. Setup runs in between without it.
 : > "$ROOT/logs/dashboard-browser.log"
+launcher_found=''
 if [[ -f "${SW_LAUNCHER_MSI:-$HOME/Downloads/3DEXPERIENCELauncher.msi}" || -f "$CACHE/installers/3DEXPERIENCELauncher.msi" ]]; then
   dashboard="$SW_MAKERS_URL"
+  launcher_found=found
 else
   installer_stage launcher 'opening Chrome'
   dashboard="$(installer_ask_dashboard)"
+  dashboard_steps='Sign in to your SolidWorks Maker account, then download the 3DEXPERIENCE Launcher. The installer continues when the download is done.'
   open_browser
 fi
 installer_stage launcher 'waiting for the Launcher download'
-msi="$(installer_choose_msi)"
+msi="$(installer_choose_msi $launcher_found)"
 close_dashboard
 mkdir -p "$CACHE/installers"
 destination="$CACHE/installers/3DEXPERIENCELauncher.msi"
@@ -256,6 +286,10 @@ if [[ ! -f "$shortcut" ]]; then
   watch_launcher_trust &
   trust_watcher=$!
   installer_stage start 'opening Chrome'
+  dashboard_steps='1. Sign in to your SolidWorks Maker account if asked.
+2. Click Install SolidWorks.
+3. When Chrome asks to allow access to the Launcher or devices on your network, click Allow.
+4. If the SolidWorks installer does not open within a minute, click Install SolidWorks again.'
   open_browser
   if [[ "$installer_ui" == app ]]; then
     await_solidworks_app

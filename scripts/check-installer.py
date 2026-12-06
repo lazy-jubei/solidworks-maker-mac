@@ -363,9 +363,16 @@ fi
     installer_line = '4242 C:\\ProgramData\\DassaultSystemes\\SOLIDWORKSSetup.exe /install\n'
     background = ('4243 C:\\windows\\system32\\svchost.exe -k netsvcs\n'
                   '4244 Z:\\Users\\me\\OtherWine\\Installer.Exe -RunAsInvoker\n'
-                  '4245 C:\\Program Files\\Dassault Systemes\\3DEXPERIENCE Launcher\\3DEXPERIENCELauncherSysTray.exe\n')
+                  '4245 C:\\Program Files\\Dassault Systemes\\3DEXPERIENCE Launcher\\3DEXPERIENCELauncherSysTray.exe\n'
+                  '4246 C:\\Program Files\\Dassault Systemes\\3DEXPERIENCE Launcher\\3DEXPERIENCELauncherBackbone.exe run userExt_1\n')
+    # Clicking Install SolidWorks shows up as a "function" request in the Launcher's log.
+    launcher_log = prefix / 'drive_c/ProgramData/DassaultSystemes/3DEXPERIENCELauncher/logs/3DEXPERIENCELauncher_service/dsy_log.txt'
+    def click_install():
+        launcher_log.parent.mkdir(parents=True, exist_ok=True)
+        with launcher_log.open('a') as log:
+            log.write('{DBG}:[DSYInsHttpServerWin::HandleConnection] URL: "function"\n')
     watch = dict(INSTALL_TEST_NO_SHORTCUT='1', INSTALL_TEST_PS=str(processes),
-                 INSTALL_TEST_PREFIX_PIDS='4242 4243 4245', INSTALL_TEST_PREFIX=str(prefix), SW_WATCH_INTERVAL='0.05')
+                 INSTALL_TEST_PREFIX_PIDS='4242 4243 4245 4246', INSTALL_TEST_PREFIX=str(prefix), SW_WATCH_INTERVAL='0.05')
     (desktop / 'SOLIDWORKS Design.lnk').unlink(missing_ok=True)
     processes.write_text(background)
     waits = []
@@ -392,6 +399,11 @@ fi
                             break
                         time.sleep(0.1)
                     assert calls.read_text().count('browser:') == 2, calls.read_text()
+                    # A program starting before Install SolidWorks is clicked doesn't count.
+                    processes.write_text(background + installer_line)
+                    time.sleep(0.4)
+                    assert len(waits) == 1, waits
+                click_install()
                 processes.write_text(background + installer_line)
             elif len(waits) == 2:
                 # The installer closes before SOLIDWORKS is installed.
@@ -424,6 +436,11 @@ fi
     processes.write_text(background)
     def quit_at_start(fields):
         if fields[0] == 'wait':
+            # Quit once Chrome has opened for the Install step, as a person would.
+            for _ in range(50):
+                if 'browser:' in calls.read_text():
+                    break
+                time.sleep(0.1)
             window_process[0].terminate()
             return None
         return {'message': 'ok', 'url': 'https://example.com/', 'msi': str(msi)}.get(fields[0])

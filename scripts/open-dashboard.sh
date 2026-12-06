@@ -57,11 +57,21 @@ if [[ -z "$PROFILE" ]]; then PROFILE="$(mktemp -d /private/tmp/dashboard-profile
 browser=''
 # Stopping this script (the installer does when it no longer needs the browser) closes it.
 trap 'if [[ -n "$browser" ]]; then kill "$browser" 2>/dev/null; wait "$browser" 2>/dev/null; fi; if (( own_profile )); then rm -rf "$PROFILE"; fi' EXIT
-trap 'exit 143' HUP INT TERM
+trap 'set +e; exit 143' HUP INT TERM
 # Don't offer to keep the account password: with the mock keychain it wouldn't be protected.
 mkdir -p "$PROFILE/Default"
 print -r -- '{"credentials_enable_service":false,"profile":{"password_manager_enabled":false}}' > "$PROFILE/Default/Preferences"
+extensions="${0:A:h}/tools/windows-identity"
+# SW_DASHBOARD_STEPS: the installer's current step, shown in a bar along the bottom of the page,
+# because Chrome opens on top of the installer window and hides its instructions.
+if [[ -n "${SW_DASHBOARD_STEPS:-}" ]]; then
+  rm -rf -- "$PROFILE/installer-steps"
+  cp -R "${0:A:h}/tools/installer-steps" "$PROFILE/installer-steps"
+  python3 -c 'import json,sys; print("const SW_STEPS = " + json.dumps(sys.argv[1]) + ";")' "$SW_DASHBOARD_STEPS" \
+    > "$PROFILE/installer-steps/steps-text.js"
+  extensions+=",$PROFILE/installer-steps"
+fi
 "$APP/Contents/MacOS/Google Chrome for Testing" --use-mock-keychain --no-first-run --no-default-browser-check \
-  --user-data-dir="$PROFILE" --user-agent="$UA" --load-extension="${0:A:h}/tools/windows-identity" "$1" &
+  --user-data-dir="$PROFILE" --user-agent="$UA" --load-extension="$extensions" "$1" &
 browser=$!
 wait "$browser"

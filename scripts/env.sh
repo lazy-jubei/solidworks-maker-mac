@@ -78,3 +78,15 @@ sw_native_build() {
     "$@"
   fi
 }
+
+# sw_cad_release: prints the folder name of the installed SOLIDWORKS release, such as
+# "SOLIDWORKS 3DEXPERIENCE R2027x" (the newest one if there are several). The installer picks
+# the release, so it isn't fixed here. Fails when none is installed.
+sw_cad_release() {
+  emulate -L zsh
+  local dir
+  for dir in "$WINEPREFIX/drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R"<->x(N/On); do
+    if [[ -f "$dir/SOLIDWORKS/sldworks.exe" ]]; then print -r -- "${dir:t}"; return 0; fi
+  done
+  return 1
+}

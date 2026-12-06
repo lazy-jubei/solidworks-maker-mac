@@ -200,7 +200,7 @@ exit 2
     image.mkdir()
     put(prefix / 'system.reg', 'registry')
     put(prefix / 'drive_c/users/Public/Desktop/SOLIDWORKS Design.lnk')
-    cad_exe = prefix / 'drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS/sldworks.exe'
+    cad_exe = prefix / 'drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2027x/SOLIDWORKS/sldworks.exe'
     put(cad_exe)
     put(prefix / 'drive_c/models/keep.SLDPRT', 'CAD')
     calls = base / 'runtime-calls'
@@ -210,7 +210,11 @@ exit 2
     variables = {'ROOT': project, 'VOL': volume, 'IMAGE': image, 'WINEPREFIX': prefix, 'WINE_APP': app,
                  'SW_LEGACY_WINE_APP': app, 'SW_LOCAL_WINE_DIR': local_runtime,
                  'WINE_VERSION': '11.16', 'SW_CONFIG_FILE': project / 'config.local.zsh'}
-    put(scripts / 'env.sh', ''.join(f'export {k}={shlex.quote(str(v))}\n' for k, v in variables.items()))
+    # The real release finder (it locates the installed SOLIDWORKS 3DEXPERIENCE R20xxx folder).
+    real_env = (ROOT / 'scripts/env.sh').read_text()
+    finder = real_env[real_env.index('sw_cad_release() {'):]
+    finder = finder[:finder.index('\n}\n') + 3]
+    put(scripts / 'env.sh', ''.join(f'export {k}={shlex.quote(str(v))}\n' for k, v in variables.items()) + finder)
     put(app / 'Contents/Resources/wine/bin/wine', '#!/bin/zsh\nexit 0\n', True)
     put(app / 'Contents/Resources/wine/bin/wineserver', '#!/bin/zsh\nprint -r -- "stop:$1" >> "$UPDATE_TEST_CALLS"\n', True)
     local_app = local_runtime / 'Wine Staging.app'

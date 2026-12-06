@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "SolidWorks Maker Installer steps",
+  "version": "1.0",
+  "description": "Shows the SolidWorks Maker Installer's current step at the bottom of SolidWorks and 3DEXPERIENCE pages. Reads nothing from the page.",
+  "content_scripts": [{
+    "matches": ["https://*.3dexperience.3ds.com/*", "https://*.solidworks.com/*"],
+    "js": ["steps-text.js", "steps.js"],
+    "run_at": "document_idle",
+    "all_frames": false
+  }]
+}

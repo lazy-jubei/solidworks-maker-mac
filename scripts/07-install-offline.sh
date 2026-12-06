@@ -11,7 +11,9 @@ if [[ "${1:-}" == "--save" ]]; then
   mkdir -p "$SAVE"
   [[ -d "$SAVE/$MEDIA" ]] || cp -R "$FROM/ziptest/ref/$MEDIA" "$SAVE/"
   [[ -d "$SAVE/win_b64" ]] || cp -R "$FROM/ProgramData/DassaultSystemes/3DEXPERIENCELauncher/defaultDataStore/Cafs/R428/428.6.9/FULL/CODE/win_b64" "$SAVE/"
-  cp "$FROM/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2026x/InstallData/UserIntentions_CODE.xml" "$SAVE/"
+  release=("$FROM/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R"<->x(N/On))
+  (( ${#release} )) || { echo "no SOLIDWORKS installation in $FROM"; exit 1; }
+  cp "$release[1]/InstallData/UserIntentions_CODE.xml" "$SAVE/"
   du -sh "$SAVE"
   exit 0
 fi

@@ -46,8 +46,11 @@ def read_manifest(package):
 class Installation:
     def __init__(self, prefix):
         self.prefix = prefix.resolve()
-        self.cad = self.prefix / ('drive_c/Program Files/Dassault Systemes/'
-                                  'SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS')
+        # The installed release (for example R2027x); the newest if there are several.
+        releases = sorted((self.prefix / 'drive_c/Program Files/Dassault Systemes').glob(
+            'SOLIDWORKS 3DEXPERIENCE R*x/SOLIDWORKS/sldworks.exe'), reverse=True)
+        self.cad = releases[0].parent if releases else self.prefix / (
+            'drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2026x/SOLIDWORKS')
         self.directory = self.prefix / '.sw-intel-renderer'
         self.state_file = self.directory / 'state.json'
 

@@ -31,7 +31,7 @@ mkdir "$output"
 # Upstream's module builder splits object and include paths on spaces.
 scratch=$(mktemp -d /private/tmp/sw-intel-renderer.XXXXXXXX) || { rmdir "$output"; exit 1; }
 trap 'rm -rf -- "$scratch" "$output/.wine-module"; rmdir -- "$output" 2>/dev/null || true' EXIT
-trap 'exit 130' INT TERM
+trap 'set +e; exit 130' INT TERM
 tag=winemetalgl-3.9.0
 archive="$scratch/source.tar.gz"
 sha=4ad307357ce02bfe95a56f9599294127f9a9697013a1295c8fed531f008a8311
