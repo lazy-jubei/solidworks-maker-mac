@@ -1,9 +1,26 @@
 #!/usr/bin/env python3
-"""Read-only validation of a configured hdiutil image and mount-point pair."""
+"""Read-only validation of a configured hdiutil image and mount-point pair.
+
+  image-mount-state.py <disk image> <mount point>   prints mounted or unmounted
+  image-mount-state.py --backing <mount point>      prints the image mounted there, if any
+"""
 import os
 import plistlib
 import subprocess
 import sys
+
+
+def backing_image(images, volume):
+    """The disk image mounted at volume, or None."""
+    if not isinstance(images, list):
+        raise ValueError('Invalid disk-image inventory')
+    volume = os.path.realpath(volume)
+    for item in images:
+        for entity in item.get('system-entities', []):
+            point = entity.get('mount-point')
+            if point and os.path.realpath(point) == volume:
+                return item.get('image-path')
+    return None
 
 
 def mount_state(images, image, volume, exists=os.path.lexists):
@@ -20,7 +37,7 @@ def mount_state(images, image, volume, exists=os.path.lexists):
             point = entity.get('mount-point')
             if point and os.path.realpath(point) == volume:
                 if not same_image:
-                    raise ValueError('Requested mount point belongs to a different disk image')
+                    raise ValueError(f'Requested mount point belongs to a different disk image ({backing})')
                 mounted = True
     if mounted:
         return 'mounted'
@@ -32,10 +49,14 @@ def mount_state(images, image, volume, exists=os.path.lexists):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
-        raise SystemExit('Usage: image-mount-state.py <disk image> <mount point>')
+    args = sys.argv[1:]
+    if len(args) != 2:
+        raise SystemExit('Usage: image-mount-state.py <disk image> <mount point> | --backing <mount point>')
     try:
         inventory = plistlib.loads(subprocess.check_output(['hdiutil', 'info', '-plist']))
-        print(mount_state(inventory.get('images'), sys.argv[1], sys.argv[2]))
+        if args[0] == '--backing':
+            print(backing_image(inventory.get('images'), args[1]) or '')
+        else:
+            print(mount_state(inventory.get('images'), args[0], args[1]))
     except (OSError, ValueError, TypeError, AttributeError, subprocess.CalledProcessError) as exc:
         raise SystemExit(f'Storage check failed: {exc}')
