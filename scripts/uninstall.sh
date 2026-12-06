@@ -57,7 +57,9 @@ fi
 trash_command="${SW_TRASH_COMMAND:-/usr/bin/trash}"
 to_trash() {
   if [[ -x "$trash_command" ]]; then
-    "$trash_command" -- "$1"
+    # No "--": macOS's trash takes every argument as a file, "--" included. Items are absolute
+    # paths, so none starts with "-".
+    "$trash_command" "$1"
   else
     # macOS before 15 has no trash command; Finder can do it (macOS may ask to allow that once).
     osascript -e 'on run argv

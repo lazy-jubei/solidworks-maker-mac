@@ -71,8 +71,11 @@ PLIST
   fi
   if [[ -n "${SW_UPDATE_SOURCE:-}" ]]; then
     # The downloaded sources are temporary: keep the bootstrap alive until this
-    # window closes, and pass the source explicitly (LaunchServices drops env).
-    open -n -W "$app" --args --root "$ROOT" --update-source "$SW_UPDATE_SOURCE"
+    # window closes, and pass the source explicitly (LaunchServices drops env). However the
+    # window ends (even force-quit), the choice was made there: never fall back to dialogs
+    # and start an update nobody asked for.
+    open -n -W "$app" --args --root "$ROOT" --update-source "$SW_UPDATE_SOURCE" ||
+      print -u2 'The installer window closed unexpectedly. Run the install command again to continue.'
   else
     open -n "$app" --args --root "$ROOT"
   fi
@@ -111,6 +114,7 @@ end run')"
 # installation with this release's uninstall.sh. Quit leaves everything in place.
 installer_uninstall() {
   local target="$1" script="${installer_ui_dir:h}/uninstall.sh" list
+  if [[ "$installer_ui" == app ]]; then installer_emit mode uninstall; fi
   if ! list="$(zsh "$script" --list "$target" 2>&1)"; then
     installer_message "$list
 
@@ -193,6 +197,7 @@ $note" "$target" "$installer_title")"
     else
       done_note='The uninstall did not finish. Details are in the Terminal panel.'
     fi
+    if [[ "$installer_ui" == app ]]; then installer_emit mode install; fi
     installer_stage launcher 'checking for an earlier install'
   done
 }
