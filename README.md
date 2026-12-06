@@ -3,7 +3,7 @@
 SOLIDWORKS for Makers on macOS with Wine.
 Supports both Apple Silicon and Intel Macs.
 
-![SOLIDWORKS on macOS](assets/solidworks.png)
+![SOLIDWORKS on macOS with an extruded part](assets/solidworks.png)
 
 ## Install
 
