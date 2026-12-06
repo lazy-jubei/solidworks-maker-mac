@@ -137,7 +137,8 @@ This step continues on its own when the installer opens.'
     if read -r -t 0 reply && [[ "$reply" == @@relaunch ]]; then installer_reopen_browser; fi
     # Until Install SolidWorks has been clicked, nothing else counts as the installer starting.
     if (( ! clicked )) && (( $(launcher_install_clicks) > clicks0 )); then
-      clicked=1
+      # The click is also a request, so skip the earlier "connected, click Install" note.
+      clicked=1 noted=1
       # On a new install the first click can be used up by the Launcher's first-time checks.
       installer_notify 'Install SolidWorks was clicked. Waiting for the SolidWorks installer to open. If it does not open within a minute, click Install SolidWorks again.'
     fi
@@ -191,7 +192,7 @@ You only need to do two things, each in a Chrome window that opens only then:
 1. At the start, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE Launcher. This is skipped if you already downloaded it.
 2. At the end, sign in if asked and click Install SolidWorks.
 
-Everything in between runs on its own. The first time takes 30–60 minutes.'
+Everything in between runs on its own. Preparing Wine takes 20–40 minutes the first time; SolidWorks itself then takes about an hour to download and install.'
 if [[ -f "$shortcut" ]]; then
   if [[ "${SW_INSTALLER_REINSTALL:-0}" != 1 ]]; then
     choice="$(installer_existing_choice)"

@@ -39,7 +39,7 @@ enum Step: Int, CaseIterable, Identifiable {
     // Shown under the step in the sidebar.
     var subtitle: String {
         switch self {
-        case .wine: return "Automatic · 30–60 min first time"
+        case .wine: return "Automatic · 20–40 min first time"
         case .launcher: return "Sign in · a few minutes"
         case .components: return "Automatic · a few minutes"
         case .start: return "Click Install SolidWorks"
@@ -52,7 +52,7 @@ enum Step: Int, CaseIterable, Identifiable {
     var explanation: String {
         switch self {
         case .wine:
-            return "Setting up Wine, which runs SolidWorks on your Mac. The first time takes 30–60 minutes. After that, a few minutes. You can leave this running."
+            return "Setting up Wine, which runs SolidWorks on your Mac. The first time takes 20–40 minutes. After that, about 10 minutes. You can leave this running."
         case .launcher:
             return "In the Chrome window, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE Launcher. SolidWorks installs through it."
         case .components:
