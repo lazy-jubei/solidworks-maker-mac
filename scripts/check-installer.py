@@ -162,7 +162,8 @@ fi
     full_run = ['01-storage.sh', 'setup', '04-launcher.sh', '05-webview2.sh',
             '06-settings.sh', 'stop:-k', 'stop:-w', 'install-dxmt.sh',
             'build-signin-tools.sh', 'stop:-k', 'stop:-w', 'install-dxmt.sh',
-            'install-intel-renderer.sh', 'install-named-app.sh', 'configure', '09-mac-launcher.sh', '10-fresh-signin.sh']
+            # Wine is stopped again before the renderer step (the CEF step starts it).
+            'stop:-k', 'stop:-w', 'install-intel-renderer.sh', 'install-named-app.sh', 'configure', '09-mac-launcher.sh', '10-fresh-signin.sh']
     assert calls.read_text().splitlines() == full_run
     # Later runs reuse the kept Launcher, so they skip the Chrome address and the first Chrome window.
     # Every run starts from a new prefix: after a warning, the old one (with SOLIDWORKS) is deleted.

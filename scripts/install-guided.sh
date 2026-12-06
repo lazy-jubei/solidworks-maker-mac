@@ -316,6 +316,10 @@ wineserver -k
 wineserver -w
 installer_stage components 'finishing graphics support'
 "$ROOT/scripts/install-dxmt.sh"
+# Registering the CEF components starts Wine, and SOLIDWORKS' auto-start services (licensing,
+# the Visualize queue) keep it running; the renderer step needs it stopped.
+wineserver -k
+wineserver -w
 "$ROOT/scripts/install-intel-renderer.sh"
 "$ROOT/scripts/install-named-app.sh"
 installer_stage finish 'creating the Mac app'
