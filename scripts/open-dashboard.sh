@@ -71,7 +71,20 @@ if [[ -n "${SW_DASHBOARD_STEPS:-}" ]]; then
     > "$PROFILE/installer-steps/steps-text.js"
   extensions+=",$PROFILE/installer-steps"
 fi
+# Place the window on the main display. With a new profile Chrome otherwise picks its own spot,
+# which with displays arranged around the main one can be off every screen.
+window_geometry() {
+  local geometry
+  geometry="$(/usr/bin/osascript -l JavaScript -e 'ObjC.import("AppKit")
+    const s = $.NSScreen.screens.objectAtIndex(0), f = s.frame, v = s.visibleFrame, m = 40
+    const w = Math.round(Math.min(1400, v.size.width - 2 * m)), h = Math.round(Math.min(1100, v.size.height - 2 * m))
+    const x = Math.round(v.origin.x + (v.size.width - w) / 2), y = Math.round(f.size.height - v.origin.y - v.size.height + m)
+    w >= 600 && h >= 400 ? [x, y, w, h].join(" ") : ""' 2>/dev/null)" || geometry=''
+  [[ "$geometry" =~ '^-?[0-9]+ -?[0-9]+ [0-9]+ [0-9]+$' ]] || geometry='60 60 1100 760'
+  local parts=(${=geometry})
+  print -r -- "--window-position=$parts[1],$parts[2]" "--window-size=$parts[3],$parts[4]"
+}
 "$APP/Contents/MacOS/Google Chrome for Testing" --use-mock-keychain --no-first-run --no-default-browser-check \
-  --user-data-dir="$PROFILE" --user-agent="$UA" --load-extension="$extensions" "$1" &
+  --user-data-dir="$PROFILE" --user-agent="$UA" --load-extension="$extensions" ${=$(window_geometry)} "$1" &
 browser=$!
 wait "$browser"
