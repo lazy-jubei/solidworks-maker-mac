@@ -366,12 +366,13 @@ fi
                   '4244 Z:\\Users\\me\\OtherWine\\Installer.Exe -RunAsInvoker\n'
                   '4245 C:\\Program Files\\Dassault Systemes\\3DEXPERIENCE Launcher\\3DEXPERIENCELauncherSysTray.exe\n'
                   '4246 C:\\Program Files\\Dassault Systemes\\3DEXPERIENCE Launcher\\3DEXPERIENCELauncherBackbone.exe run userExt_1\n')
-    # Clicking Install SolidWorks shows up as a "function" request in the Launcher's log.
+    # Clicking Install SolidWorks starts the Launcher's INSTALL function (page loads only discover).
     launcher_log = prefix / 'drive_c/ProgramData/DassaultSystemes/3DEXPERIENCELauncher/logs/3DEXPERIENCELauncher_service/dsy_log.txt'
     def click_install():
         launcher_log.parent.mkdir(parents=True, exist_ok=True)
         with launcher_log.open('a') as log:
-            log.write('{DBG}:[DSYInsHttpServerWin::HandleConnection] URL: "function"\n')
+            log.write('{DBG}:[DSYInsHttpServerWin::HandleConnection] URL: "function"\n'
+                      '{DBG}:################### INSTALL #FUNCTION STARTED# ###################\n')
     watch = dict(INSTALL_TEST_NO_SHORTCUT='1', INSTALL_TEST_PS=str(processes),
                  INSTALL_TEST_PREFIX_PIDS='4242 4243 4245 4246', INSTALL_TEST_PREFIX=str(prefix), SW_WATCH_INTERVAL='0.05')
     (desktop / 'SOLIDWORKS Design.lnk').unlink(missing_ok=True)
@@ -400,7 +401,11 @@ fi
                             break
                         time.sleep(0.1)
                     assert calls.read_text().count('browser:') == 2, calls.read_text()
-                    # A program starting before Install SolidWorks is clicked doesn't count.
+                    # Loading the dashboard (a discovery request) and a program starting before
+                    # Install SolidWorks is clicked don't count.
+                    launcher_log.parent.mkdir(parents=True, exist_ok=True)
+                    launcher_log.write_text('{DBG}:[DSYInsHttpServerWin::HandleConnection] URL: "function"\n'
+                                            '{DBG}:#### DISCOVER ALL INSTALLS #FUNCTION STARTED# ####\n')
                     processes.write_text(background + installer_line)
                     time.sleep(0.4)
                     assert len(waits) == 1, waits

@@ -93,12 +93,13 @@ launcher_requests() {
   if (( ! ${#files} )); then print 0; return; fi
   cat -- "${files[@]}" < /dev/null 2>/dev/null | grep -c 'Request caught with URL' || true
 }
-# Clicking Install SolidWorks on the dashboard sends the Launcher a "function" request.
+# Clicking Install SolidWorks starts the Launcher's INSTALL function. (Loading the dashboard also
+# sends "function" requests, but those only look for existing installs.)
 launcher_install_clicks() {
   local logs="$WINEPREFIX/drive_c/ProgramData/DassaultSystemes/3DEXPERIENCELauncher/logs/3DEXPERIENCELauncher_service"
   local files=("$logs"/*(N.))
   if (( ! ${#files} )); then print 0; return; fi
-  cat -- "${files[@]}" < /dev/null 2>/dev/null | grep -c 'HandleConnection\] URL: "function"' || true
+  cat -- "${files[@]}" < /dev/null 2>/dev/null | grep -c '#* INSTALL #FUNCTION STARTED#' || true
 }
 # Clicking Install SolidWorks makes the Launcher ask whether to trust the platform's server.
 # Answer Always, but only for the Launcher's own trust prompt naming a 3dexperience.3ds.com
@@ -139,7 +140,6 @@ This step continues on its own when the installer opens.'
     if (( ! clicked )) && (( $(launcher_install_clicks) > clicks0 )); then
       # The click is also a request, so skip the earlier "connected, click Install" note.
       clicked=1 noted=1
-      # On a new install the first click can be used up by the Launcher's first-time checks.
       installer_notify 'Install SolidWorks was clicked. Waiting for the SolidWorks installer to open. If it does not open within a minute, click Install SolidWorks again.'
     fi
     found=''
