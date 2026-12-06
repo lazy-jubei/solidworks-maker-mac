@@ -16,7 +16,8 @@ fi
 foreign="$(python3 "${0:A:h}/tools/image-mount-state.py" --backing "$VOL")"
 if [[ -n "$foreign" && "${foreign:A}" != "${IMAGE:A}" ]]; then
   print -u2 -- "Another SolidWorks disk image is mounted at $VOL: $foreign"
-  print -u2 -- "To use the SolidWorks installed on it, set SW_IMAGE=${(q)foreign} in $SW_CONFIG_FILE."
+  print -u2 -- "To use the SolidWorks installed on it, add this line to $SW_CONFIG_FILE:"
+  print -u2 -- "export SW_IMAGE=${(qq)foreign}"
   print -u2 -- "To set up separately, quit the SolidWorks that uses it, eject $VOL, then try again."
   exit 1
 fi
