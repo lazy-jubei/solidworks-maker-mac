@@ -239,6 +239,8 @@ final class Installer: ObservableObject {
             if let next = Step(key: at(1)) { step = next }
             stage = at(2)
             status = ""
+            // A waiting page ends when the script moves on (it sends a new page if it waits again).
+            if case .waiting = page { page = .working }
         case "notify":
             status = at(1)
         case "wait":
