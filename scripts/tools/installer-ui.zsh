@@ -164,7 +164,7 @@ else:
     else
       note="An earlier SolidWorks Maker installation was found ($how):
 $target
-To remove it first, click Uninstall…. Otherwise click Start to install alongside it."
+Click Uninstall… to remove it first, or Start to install alongside it."
     fi
     if [[ "$installer_ui" == app ]]; then
       installer_emit message 'Start' 'Welcome' "${done_note:+$done_note
