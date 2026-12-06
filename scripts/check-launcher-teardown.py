@@ -17,12 +17,19 @@ with TemporaryDirectory(prefix='sw-teardown-') as tmp:
     shutil.copy2(runner.parent / 'tools' / scanner.name, scanner)
     shutil.copy2(runner.parent / 'tools/permission-notice.sh', root / 'tools/permission-notice.sh')
     (root / 'drive_c').mkdir()
+    # An installed release for the launcher to find, and the real finder from env.sh.
+    cad = root / 'drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2027x/SOLIDWORKS'
+    cad.mkdir(parents=True)
+    (cad / 'sldworks.exe').touch()
+    real_env = (runner.parent / 'env.sh').read_text()
+    finder = real_env[real_env.index('sw_cad_release() {'):]
+    finder = finder[:finder.index('\n}\n') + 3]
     (root / 'env.sh').write_text("""
 ROOT=$TEST_ROOT
 WINE_APP=$ROOT
 WINEPREFIX=$ROOT
 export PATH="$ROOT:$PATH"
-""")
+""" + finder)
     (root / 'pgrep').write_text('''#!/bin/zsh
 if [[ "$TEST_CASE" == watchdog ]] && mkdir "$TEST_ROOT/seen" 2>/dev/null; then
     print 778
