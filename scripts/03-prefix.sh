@@ -21,6 +21,22 @@ run_verb() {
   fi
 }
 
+# within <seconds> <command...>: run a command, stopping it if it takes longer.
+within() {
+  local limit="$1" pid watchdog result=0
+  shift
+  "$@" &
+  pid=$!
+  # The watchdog stops its own sleep when cancelled, so nothing is left holding the output.
+  ( trap 'kill "$timer" 2>/dev/null; exit 0' TERM
+    sleep "$limit" & timer=$!
+    wait "$timer" && kill "$pid" 2>/dev/null ) > /dev/null 2>&1 &
+  watchdog=$!
+  wait "$pid" || result=$?
+  kill "$watchdog" 2>/dev/null || true
+  return "$result"
+}
+
 # fetch <url> <sha256> <file>: download a pinned installer once into the cache.
 fetch() {
   local url="$1" sum="$2" file="$3"
@@ -47,7 +63,7 @@ install_dotnet() {
   full_key='HKLM\Software\Microsoft\NET Framework Setup\NDP\v4\Full'
   # Don't let other CLR versions load in place of 4.x (and avoid a prompt on prefix updates).
   wine reg add 'HKLM\Software\Microsoft\.NETFramework' /v OnlyUseLatestCLR /t REG_DWORD /d 1 /f > /dev/null
-  wine reg add 'HKLM\Software\Wow6432Node\.NETFramework' /v OnlyUseLatestCLR /t REG_DWORD /d 1 /f > /dev/null
+  wine reg add 'HKLM\Software\Wow6432Node\Microsoft\.NETFramework' /v OnlyUseLatestCLR /t REG_DWORD /d 1 /f > /dev/null
   wine winecfg -v win7
   WINEDLLOVERRIDES='fusion=b' wine "$archive" /sfxlang:1027 /q /norestart > "$LOG/dotnet48-direct.log" 2>&1
   wineserver -w
@@ -57,14 +73,28 @@ install_dotnet() {
     print -u2 'The .NET 4.8 installer did not register a complete runtime. See logs/dotnet48-direct.log.'
     return 1
   fi
+  # The runtime and csc find the framework folders through InstallRoot. The 4.8 package doesn't
+  # write it (winetricks' dotnet40 did), and without it csc hangs or reports CS0006 for every
+  # reference. Some hosts got it written later as a side effect, others (an Intel Mac) never did.
+  wine reg add 'HKLM\Software\Microsoft\.NETFramework' /v InstallRoot /t REG_SZ /d 'C:\windows\Microsoft.NET\Framework64\' /f > /dev/null
+  wine reg add 'HKLM\Software\Wow6432Node\Microsoft\.NETFramework' /v InstallRoot /t REG_SZ /d 'C:\windows\Microsoft.NET\Framework\' /f > /dev/null
   # A direct 4.8 install expects Windows to provide the CLR loader (mscoree.dll). Wine's builtin
   # one can't start this runtime (csc fails with CS0007), so take Microsoft's from .NET 4.0.
   install_clr_loader
   wine reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /t REG_SZ /d native,builtin /f
-  if ! wine 'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo /help > "$LOG/dotnet48-csc.log" 2>&1; then
-    print -u2 'The .NET compiler cannot start after the .NET 4.8 install. See logs/dotnet48-csc.log.'
+  # csc /help starts even when the runtime can't load references, so compile something that
+  # uses System.dll. A broken runtime can hang csc at 0% CPU, hence the time limit.
+  local probe="$WINEPREFIX/drive_c/dotnet-probe"
+  rm -rf -- "$probe"; mkdir -p "$probe"
+  print -r -- 'class P { static void Main() { System.Console.WriteLine(new System.Uri("http://localhost/").Host); } }' > "$probe/p.cs"
+  if ! within 300 wine 'C:\windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe' /nologo \
+         '/out:C:\dotnet-probe\p.exe' 'C:\dotnet-probe\p.cs' > "$LOG/dotnet48-csc.log" 2>&1 ||
+     [[ ! -f "$probe/p.exe" ]]; then
+    rm -rf -- "$probe"
+    print -u2 'The .NET compiler cannot build a test program after the .NET 4.8 install. See logs/dotnet48-csc.log.'
     return 1
   fi
+  rm -rf -- "$probe"
   echo "=== dotnet48 rc=0 $(date +%T)"
 }
 

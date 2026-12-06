@@ -187,7 +187,10 @@ with TemporaryDirectory(prefix='sw-setup-check-') as directory:
                '  mkdir -p "$files"; touch "$files/ngen.exe"\n'
                'elif [[ "$1" == */dotNetFx40_Full_x86_x64.exe ]]; then\n'
                '  touch "$WINEPREFIX/drive_c/${2#/x:C:\\\\}/netfx_Core.mzz"\n'
-               'elif [[ "$1 $2" == "reg query" ]]; then print "    Release    REG_DWORD    0x80eb1"; fi\n')
+               'elif [[ "$1 $2" == "reg query" ]]; then print "    Release    REG_DWORD    0x80eb1"\n'
+               'elif [[ "$1" == *csc.exe && -z "${SW_CSC_BROKEN:-}" ]]; then\n'
+               '  touch "$WINEPREFIX/drive_c/dotnet-probe/p.exe"\n'
+               'elif [[ "$1 ${2:-} ${5:-}" == "reg add InstallRoot" ]]; then print -r -- "installroot:$3=$9" >> "$SW_SETUP_TEST_CALLS"; fi\n')
     env['SW_SETUP_TEST_FAIL_VERB'] = 'none'
     dependency = subprocess.run(['zsh', str(script)], env=env, capture_output=True, text=True)
     assert dependency.returncode == 0, dependency.stderr
@@ -206,6 +209,10 @@ with TemporaryDirectory(prefix='sw-setup-check-') as directory:
     assert (prefix / 'drive_c/windows/system32/mscoree.dll').read_text().strip() == 'amd64'
     assert (prefix / 'drive_c/windows/syswow64/mscoree.dll').read_text().strip() == 'x86'
     assert not list((prefix / 'drive_c').glob('dotnet40-unpack.*'))
+    # Both registry views name their framework folder; csc can't find its references without it.
+    assert 'installroot:HKLM\\Software\\Microsoft\\.NETFramework=C:\\windows\\Microsoft.NET\\Framework64\\' in lines, lines
+    assert 'installroot:HKLM\\Software\\Wow6432Node\\Microsoft\\.NETFramework=C:\\windows\\Microsoft.NET\\Framework\\' in lines, lines
+    assert lines.index('cabextract:netfx_Core.mzz') > max(i for i, line in enumerate(lines) if line.startswith('installroot:')), lines
     # A failing installer stops the run before the rest.
     calls.unlink()
     env['SW_SETUP_TEST_FAIL_VERB'] = 'vcrun2022'
@@ -226,6 +233,11 @@ with TemporaryDirectory(prefix='sw-setup-check-') as directory:
     broken = subprocess.run(['zsh', str(script)], env=dict(env, SW_DOTNET_BROKEN='1'), capture_output=True, text=True)
     assert broken.returncode != 0 and 'did not register a complete runtime' in broken.stderr, broken.stderr
     assert 'cabextract:netfx_Core.mzz' not in calls.read_text() and 'verb:win11' not in calls.read_text()
+    # A compiler that can't build a program stops the run with a clear message.
+    calls.unlink()
+    compile_broken = subprocess.run(['zsh', str(script)], env=dict(env, SW_CSC_BROKEN='1'), capture_output=True, text=True)
+    assert compile_broken.returncode != 0 and 'cannot build a test program' in compile_broken.stderr, compile_broken.stderr
+    assert 'verb:msxml6' not in calls.read_text() and not (prefix / 'drive_c/dotnet-probe').exists()
     # A cached installer with the wrong contents is downloaded again (here the download fails).
     calls.unlink()
     archive.write_bytes(b'damaged')
