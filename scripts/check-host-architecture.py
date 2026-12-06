@@ -41,6 +41,10 @@ with TemporaryDirectory(prefix='sw-host-check-') as temporary:
         volume = project / 'volume'
         prefix = volume / 'prefix'
         (prefix / 'drive_c').mkdir(parents=True)
+        # An installed release for the launcher to find (it no longer assumes R2026x).
+        cad = prefix / 'drive_c/Program Files/Dassault Systemes/SOLIDWORKS 3DEXPERIENCE R2027x/SOLIDWORKS'
+        cad.mkdir(parents=True)
+        (cad / 'sldworks.exe').touch()
         wine_app = volume / 'wine-staging-11.16/Wine Staging.app'
         resources = wine_app / 'Contents/Resources/wine'
         cpu = resources / 'lib/wine/x86_64-windows/wow64cpu.dll'
