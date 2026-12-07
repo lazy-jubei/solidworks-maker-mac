@@ -6,10 +6,10 @@ Usage: named-app.py install WINE_APP PREFIX | named-app.py restore WINE_APP
 
 macOS names an unbundled program after its file, so every Wine program is "wine". Wine starts
 programs through lib/wine/x86_64-unix/wine; a small stub there sends sldworks.exe to a copy of
-Wine's loader inside SolidWorks.app, and everything else (the SOLIDWORKS installer, the
-Launcher) to one inside Wine.app, so every Wine window belongs to a bundle with an identifier
-that accessibility and automation tools can address. Without them it uses the original
-(wine.stock). Stop Wine first. Paths inside the bundle are relative, so the image can mount elsewhere.
+Wine's loader inside SolidWorks.app, and every other program (the SOLIDWORKS installer, the
+Launcher) to one in a bundle of its own under programs/, which the stub makes on first use, so
+each Wine window belongs to a bundle identifier that accessibility and automation tools can
+address. Without them it uses the original (wine.stock). Stop Wine first. Paths inside the bundle are relative, so the image can mount elsewhere.
 """
 import json
 import os
@@ -109,9 +109,6 @@ def install(wine_app, prefix):
         build(built, unix, stock, prefix)
         panel = app.with_name('SolidWorks File Panel.app')
         build_panel(staging / panel.name)
-        other = app.with_name('Wine.app')
-        build(staging / other.name, unix, stock, None, 'local.solidworks-wine.wine', 'Wine',
-              'SolidWorks Maker (Wine)', 'wine')
         stub = staging / 'wine'
         subprocess.run(['/usr/bin/xcrun', 'clang', '-arch', 'x86_64', '-mmacosx-version-min=10.15', '-O2', '-Wall',
                         '-o', str(stub), str(TOOLS / 'wine-loader-stub.c')], check=True)
@@ -124,9 +121,9 @@ def install(wine_app, prefix):
         if panel.exists():
             panel.rename(staging / 'previous panel.app')
         (staging / panel.name).rename(panel)
-        if other.exists():
-            other.rename(staging / 'previous wine.app')
-        (staging / other.name).rename(other)
+        # Program bundles hold a copy of the loader: remake them from the current one.
+        if (app.parent / 'programs').exists():
+            (app.parent / 'programs').rename(staging / 'previous programs')
         stub.replace(loader)
     finally:
         shutil.rmtree(staging)
