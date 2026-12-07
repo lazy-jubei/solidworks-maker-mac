@@ -36,6 +36,12 @@ int main(int argc, char **argv)
         snprintf(ntdll, sizeof(ntdll), "%s/named-app.noindex/SolidWorks.app/Contents/MacOS/ntdll.so", dir);
         if (!access(path, X_OK) && !access(ntdll, R_OK)) execv(path, argv);
     }
+    /* Every other program (the SOLIDWORKS installer, the 3DEXPERIENCE Launcher) runs from a
+     * plain bundle too: an unbundled program has no bundle identifier, so accessibility and
+     * automation tools can't address its windows. */
+    snprintf(path, sizeof(path), "%s/named-app.noindex/Wine.app/Contents/MacOS/wine", dir);
+    snprintf(ntdll, sizeof(ntdll), "%s/named-app.noindex/Wine.app/Contents/MacOS/ntdll.so", dir);
+    if (!access(path, X_OK) && !access(ntdll, R_OK)) execv(path, argv);
     snprintf(path, sizeof(path), "%s/wine.stock", dir);
     execv(path, argv);
     perror(path);

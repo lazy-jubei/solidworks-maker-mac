@@ -160,7 +160,8 @@ fi
                             input=f'\nhttps://example.com/\n{msi}\n\n', capture_output=True, text=True)
     assert wizard.returncode == 0, wizard.stderr
     full_run = ['01-storage.sh', 'setup', '04-launcher.sh', '05-webview2.sh',
-            '06-settings.sh', 'stop:-k', 'stop:-w', 'install-dxmt.sh',
+            # Named Wine apps come before the SOLIDWORKS installer, so its windows are addressable.
+            '06-settings.sh', 'stop:-k', 'stop:-w', 'install-named-app.sh', 'install-dxmt.sh',
             'build-signin-tools.sh', 'stop:-k', 'stop:-w', 'install-dxmt.sh',
             # Wine is stopped again before the renderer step (the CEF step starts it).
             'stop:-k', 'stop:-w', 'install-intel-renderer.sh', 'install-named-app.sh', 'configure', '09-mac-launcher.sh', '10-fresh-signin.sh']

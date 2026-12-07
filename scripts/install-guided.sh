@@ -284,6 +284,10 @@ installer_stage components 'applying Wine settings'
 "$ROOT/scripts/06-settings.sh"
 wineserver -k
 wineserver -w
+# Before the SOLIDWORKS installer runs, so its windows belong to an app bundle that
+# accessibility tools can address (this runs again at the end, for the SolidWorks icon).
+installer_stage components 'naming the Wine apps'
+"$ROOT/scripts/install-named-app.sh" || print -u2 'Continuing without named Wine apps.'
 installer_stage components 'installing graphics support'
 "$ROOT/scripts/install-dxmt.sh" --webview-only
 installer_stage components 'building sign-in tools'
