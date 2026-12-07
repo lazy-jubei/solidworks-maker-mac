@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
+#include <removefile.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,7 +62,7 @@ static int copy_file(const char *from, const char *to)
     int in = open(from, O_RDONLY), out, ok = 1;
 
     if (in < 0) return 0;
-    out = open(to, O_WRONLY | O_CREAT | O_EXCL, 0755);
+    out = open(to, O_WRONLY | O_CREAT | O_EXCL, 0700);
     if (out < 0) { close(in); return 0; }
     while ((got = read(in, buffer, sizeof(buffer))) > 0)
         if (write(out, buffer, got) != got) { ok = 0; break; }
@@ -81,21 +82,22 @@ static int write_text(const char *path, const char *text)
 }
 
 /* Make dir/named-app.noindex/programs/<key>.app around a copy of Wine's loader. It is built
- * in a private folder and renamed into place, so programs starting together don't collide. */
+ * in a private folder and renamed into place, so programs starting together don't collide.
+ * Only this user runs it, so nothing is made readable by others. */
 static int make_bundle(const char *dir, const char *key, const char *display, const char *app)
 {
     char work[PATH_MAX], built[PATH_MAX], path[PATH_MAX], text[4096];
     int ok;
 
     snprintf(path, sizeof(path), "%s/named-app.noindex/programs", dir);
-    mkdir(path, 0755);
+    mkdir(path, 0700);
     snprintf(work, sizeof(work), "%s/.building-%d", path, (int)getpid());
-    if (mkdir(work, 0755) && errno != EEXIST) return 0;
+    if (mkdir(work, 0700) && errno != EEXIST) return 0;
     snprintf(built, sizeof(built), "%s/%s.app", work, key);
     snprintf(path, sizeof(path), "%s/Contents", built);
-    ok = !mkdir(built, 0755) && !mkdir(path, 0755);
+    ok = !mkdir(built, 0700) && !mkdir(path, 0700);
     snprintf(path, sizeof(path), "%s/Contents/MacOS", built);
-    ok = ok && !mkdir(path, 0755);
+    ok = ok && !mkdir(path, 0700);
     snprintf(path, sizeof(path), "%s/Contents/MacOS/wine", built);
     snprintf(text, sizeof(text), "%s/wine.stock", dir);
     ok = ok && copy_file(text, path);
@@ -122,11 +124,11 @@ static int make_bundle(const char *dir, const char *key, const char *display, co
     if (ok && !access(text, R_OK))
     {
         snprintf(path, sizeof(path), "%s/Contents/Resources", built);
-        ok = !mkdir(path, 0755);
+        ok = !mkdir(path, 0700);
         snprintf(path, sizeof(path), "%s/Contents/Resources/vulkan", built);
-        ok = ok && !mkdir(path, 0755);
+        ok = ok && !mkdir(path, 0700);
         snprintf(path, sizeof(path), "%s/Contents/Resources/vulkan/icd.d", built);
-        ok = ok && !mkdir(path, 0755);
+        ok = ok && !mkdir(path, 0700);
         snprintf(path, sizeof(path), "%s/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json", built);
         ok = ok && write_text(path, "{\"file_format_version\": \"1.0.0\", \"ICD\": {\"library_path\": "
                               "\"../../../../../../../../../libMoltenVK.dylib\", \"api_version\": \"1.4.0\", "
@@ -134,8 +136,7 @@ static int make_bundle(const char *dir, const char *key, const char *display, co
     }
     /* Another program may have finished the same bundle first; either one will do. */
     if (ok && rename(built, app) && errno != EEXIST && errno != ENOTEMPTY) ok = 0;
-    snprintf(path, sizeof(path), "rm -rf '%s'", work);
-    if (!strchr(work, '\'')) system(path);
+    removefile(work, NULL, REMOVEFILE_RECURSIVE);
     return ok;
 }
 

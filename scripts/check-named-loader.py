@@ -46,7 +46,7 @@ with TemporaryDirectory(prefix='sw-named-loader-') as temporary:
     assert run('c:/x/DSYInsAppliGUI.exe')[0] == app / 'Contents/MacOS/wine'
     assert sorted(p.name for p in (named / 'programs').iterdir()) == ['dsyinsappligui.app']
     # Distinct programs get distinct bundles; odd characters stay out of the identifier.
-    assert run('Z:\\tmp\\Start TUI<1>.exe')[0] == named / 'programs/start-tui1.app/Contents/MacOS/wine'
+    assert run('Z:\\apps\\Start TUI<1>.exe')[0] == named / 'programs/start-tui1.app/Contents/MacOS/wine'
     # Options are not programs.
     assert run('--version')[0] == unix / 'wine.stock'
 
