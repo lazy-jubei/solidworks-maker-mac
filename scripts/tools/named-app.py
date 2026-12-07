@@ -6,8 +6,10 @@ Usage: named-app.py install WINE_APP PREFIX | named-app.py restore WINE_APP
 
 macOS names an unbundled program after its file, so every Wine program is "wine". Wine starts
 programs through lib/wine/x86_64-unix/wine; a small stub there sends sldworks.exe to a copy of
-Wine's loader inside SolidWorks.app, and everything else to the original (wine.stock). Stop Wine
-first. Paths inside the bundle are relative, so the image can mount elsewhere.
+Wine's loader inside SolidWorks.app, and every other program (the SOLIDWORKS installer, the
+Launcher) to one in a bundle of its own under programs/, which the stub makes on first use, so
+each Wine window belongs to a bundle identifier that accessibility and automation tools can
+address. Without them it uses the original (wine.stock). Stop Wine first. Paths inside the bundle are relative, so the image can mount elsewhere.
 """
 import json
 import os
@@ -45,19 +47,20 @@ def icon(prefix, destination):
     return destination.is_file()
 
 
-def build(app, unix, stock, prefix):
+def build(app, unix, stock, prefix, identifier='local.solidworks-wine.app', name=NAME,
+          display=NAME, executable=NAME):
     contents = app / 'Contents'
     (contents / 'MacOS').mkdir(parents=True)
     (contents / 'Resources').mkdir()
-    shutil.copy2(stock, contents / 'MacOS' / NAME)
+    shutil.copy2(stock, contents / 'MacOS' / executable)
     # Wine's loader opens the ntdll.so beside it, then finds the rest from where that really is.
     (contents / 'MacOS/ntdll.so').symlink_to('../../../../ntdll.so')
-    info = {'CFBundleIdentifier': 'local.solidworks-wine.app', 'CFBundleName': NAME,
-            'CFBundleDisplayName': NAME, 'CFBundleExecutable': NAME, 'CFBundlePackageType': 'APPL',
+    info = {'CFBundleIdentifier': identifier, 'CFBundleName': name,
+            'CFBundleDisplayName': display, 'CFBundleExecutable': executable, 'CFBundlePackageType': 'APPL',
             'CFBundleVersion': '1', 'NSPrincipalClass': 'WineApplication',
             'LSMinimumSystemVersion': '10.15'}
-    # A bundle without an icon shows as a blank tile.
-    if icon(prefix, contents / 'Resources/AppIcon.icns'):
+    # A bundle without an icon shows as a blank tile. Only SOLIDWORKS has one of its own.
+    if prefix is not None and icon(prefix, contents / 'Resources/AppIcon.icns'):
         info['CFBundleIconFile'] = 'AppIcon.icns'
     with (contents / 'Info.plist').open('wb') as out:
         plistlib.dump(info, out)
@@ -66,7 +69,7 @@ def build(app, unix, stock, prefix):
         icd = contents / 'Resources/vulkan/icd.d'
         icd.mkdir(parents=True)
         (icd / 'MoltenVK_icd.json').write_text(json.dumps({'file_format_version': '1.0.0', 'ICD': {
-            'library_path': os.path.relpath(unix / '../../libMoltenVK.dylib', unix / FOLDER / f'{NAME}.app/Contents/Resources/vulkan/icd.d'),
+            'library_path': os.path.relpath(unix / '../../libMoltenVK.dylib', unix / FOLDER / f'{app.name}/Contents/Resources/vulkan/icd.d'),
             'api_version': '1.4.0', 'is_portability_driver': True}}) + '\n')
     subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(app)], check=True,
                    stderr=subprocess.DEVNULL)
@@ -118,6 +121,9 @@ def install(wine_app, prefix):
         if panel.exists():
             panel.rename(staging / 'previous panel.app')
         (staging / panel.name).rename(panel)
+        # Program bundles hold a copy of the loader: remake them from the current one.
+        if (app.parent / 'programs').exists():
+            (app.parent / 'programs').rename(staging / 'previous programs')
         stub.replace(loader)
     finally:
         shutil.rmtree(staging)

@@ -57,6 +57,8 @@ else:
     put(fakebin / 'trash', '''#!/usr/bin/env python3
 import json, os, shutil, sys
 from pathlib import Path
+# Like macOS's trash: every argument is a file to move ("--" included), and a missing one fails.
+if len(sys.argv) != 2 or not os.path.lexists(sys.argv[1]): sys.exit(f'trash: cannot move {sys.argv[1:]}')
 item = Path(sys.argv[-1]); target = Path(os.environ['UNINSTALL_TEST_TRASH']) / item.name
 n = 1
 while target.exists(): target = target.with_name(f'{item.name} {n}'); n += 1

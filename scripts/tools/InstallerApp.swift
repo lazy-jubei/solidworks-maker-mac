@@ -98,6 +98,8 @@ final class Installer: ObservableObject {
     @Published var waitFound = false
     @Published var chromeRunning = false
     @Published var updating = false
+    // Set by the scripts while uninstalling: the pages say so instead of "update" or "setup".
+    @Published var uninstalling = false
 
     let root: URL?
     let updateSource: URL?
@@ -234,6 +236,8 @@ final class Installer: ObservableObject {
         case "existing":
             updating = true
             page = .existing
+        case "mode":
+            uninstalling = at(1) == "uninstall"
         case "missing-installation":
             page = .missingInstallation(image: at(1))
         case "stage":
@@ -520,7 +524,13 @@ struct Sidebar: View {
             Text("SolidWorks Maker")
                 .font(.headline)
                 .padding(.bottom, 10)
-            if installer.updating {
+            if installer.uninstalling {
+                Label("Uninstall SolidWorks Maker", systemImage: "trash")
+                    .fontWeight(.semibold)
+                Text("Everything removed goes to the Trash.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if installer.updating {
                 Label("Update SolidWorks Maker", systemImage: "arrow.triangle.2.circlepath")
                     .fontWeight(.semibold)
                 Text("Keep your installation, settings and CAD files.")
@@ -576,9 +586,15 @@ struct PageView: View {
                 paragraph(image).foregroundStyle(.secondary)
                 paragraph("Choose your existing Wine disk image, or reinstall SolidWorks.")
             case .working:
-                heading(installer.updating ? "Update SolidWorks Maker" : installer.step.title)
-                paragraph(installer.updating ? "Updating SolidWorks Maker. Your SOLIDWORKS installation and CAD files are kept." : installer.step.explanation)
-                    .foregroundStyle(.secondary)
+                if installer.uninstalling {
+                    heading("Uninstall SolidWorks Maker")
+                    paragraph("Moving SolidWorks Maker to the Trash. You can restore it from there until you empty the Trash.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    heading(installer.updating ? "Update SolidWorks Maker" : installer.step.title)
+                    paragraph(installer.updating ? "Updating SolidWorks Maker. Your SOLIDWORKS installation and CAD files are kept." : installer.step.explanation)
+                        .foregroundStyle(.secondary)
+                }
                 Text(sentence(installer.stage) + "…")
                     .font(.headline)
                     .padding(.top, 6)
@@ -653,12 +669,12 @@ struct PageView: View {
                     }
                 }
             case let .failed(stage):
-                Label("Setup stopped", systemImage: "exclamationmark.triangle.fill")
+                Label(installer.uninstalling ? "Uninstall stopped" : "Setup stopped", systemImage: "exclamationmark.triangle.fill")
                     .font(.title2.bold())
                     .foregroundStyle(.red)
-                paragraph("Setup stopped while \(stage). Details are in the terminal below.\n\nFix the problem, then click Try Again.")
+                paragraph("\(installer.uninstalling ? "Uninstall" : "Setup") stopped while \(stage). Details are in the terminal below.\n\nFix the problem, then click Try Again.")
             case let .finished(text):
-                Label(installer.updating ? "Update complete" : "Setup is done", systemImage: "checkmark.seal.fill")
+                Label(installer.uninstalling ? "Uninstalled" : installer.updating ? "Update complete" : "Setup is done", systemImage: "checkmark.seal.fill")
                     .font(.title2.bold())
                     .foregroundStyle(.green)
                 paragraph(text)
