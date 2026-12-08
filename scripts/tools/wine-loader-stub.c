@@ -116,6 +116,10 @@ static int make_bundle(const char *dir, const char *key, const char *display, co
              "<key>CFBundlePackageType</key><string>APPL</string>\n"
              "<key>CFBundleVersion</key><string>1</string>\n"
              "<key>NSPrincipalClass</key><string>WineApplication</string>\n"
+             /* Start without a Dock icon, as Wine programs do outside a bundle: Wine adds one
+              * when the program shows a window and removes it when none is left, so helpers
+              * (explorer, the Launcher's tray, CEF subprocesses) stay out of the Dock. */
+             "<key>LSUIElement</key><true/>\n"
              "<key>LSMinimumSystemVersion</key><string>10.15</string>\n"
              "</dict></plist>\n", key, display, display);
     ok = ok && write_text(path, text);

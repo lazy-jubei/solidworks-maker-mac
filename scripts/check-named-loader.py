@@ -40,6 +40,8 @@ with TemporaryDirectory(prefix='sw-named-loader-') as temporary:
     info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
     assert info['CFBundleIdentifier'] == 'local.solidworks-wine.program.dsyinsappligui', info
     assert info['CFBundleDisplayName'] == 'DSYInsAppliGUI' and info['CFBundleExecutable'] == 'wine'
+    # No Dock icon until Wine shows a window (helpers stay out of the Dock).
+    assert info['LSUIElement'] is True
     assert os.readlink(app / 'Contents/MacOS/ntdll.so') == '../../../../../ntdll.so'
     assert (app / 'Contents/MacOS/ntdll.so').resolve() == unix / 'ntdll.so'
     # Reused on the next start; no build folders are left behind.
