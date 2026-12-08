@@ -1,0 +1,223 @@
+diff --git a/src/core/compat/fixed_function.mm b/src/core/compat/fixed_function.mm
+index 951815d..393f690 100644
+--- a/src/core/compat/fixed_function.mm
++++ b/src/core/compat/fixed_function.mm
+@@ -15,6 +15,13 @@
+ namespace wmgl::compat {
+ namespace {
+ 
++// GL_LINE_STIPPLE with a pattern that leaves gaps (an all-ones pattern draws solid lines).
++bool lineStippled(const FixedState& f) { return f.lineStipple && f.lineStipplePattern != 0xffff; }
++
++}  // namespace
++
++namespace {
++
+ // ------------------------------------------------------------ std140 block
+ 
+ // Appends values with std140 alignment, in the declaration order of
+@@ -206,9 +213,11 @@ float normalScale(const Mat4& mvInv) {
+     b.endStruct();
+     // wmgl_AlphaTest: function code (GL_NEVER..GL_ALWAYS -> 1..8, 0 = disabled) and reference.
+     b.vec4(f.alphaTest ? static_cast<float>(f.alphaFunc - GL_NEVER + 1) : 0.0f, f.alphaRef, 0, 0);
+-    // wmgl_LineParams: half the line width and half the viewport size (window pixels per NDC unit).
++    // wmgl_LineParams: half the line width, half the viewport size (window pixels per NDC unit), and
++    // the line stipple: pattern + 65536 * repeat factor (exact in a float, at most 2^24).
+     b.vec4(std::clamp(st.lineWidth, 1.0f, kMaxLineWidth) * 0.5f, std::max(1.0f, st.viewports[0][2]) * 0.5f,
+-           std::max(1.0f, st.viewports[0][3]) * 0.5f, 0);
++           std::max(1.0f, st.viewports[0][3]) * 0.5f,
++           static_cast<float>(f.lineStipplePattern) + 65536.0f * static_cast<float>(f.lineStippleFactor));
+     // wmgl_Stipple: 32 rows of 32 bits.
+     for (int i = 0; i < 32; i += 4) {
+         float row[4];
+@@ -239,7 +248,7 @@ float normalScale(const Mat4& mvInv) {
+     uint8_t colorMaterialMode = 0, colorMaterialFace = 0;  // mode 0 = off
+     uint8_t lights = 0, positional = 0, spot = 0;
+     uint8_t clipPlanes = 0, fog = 0, fogMode = 0, fogFromCoord = 0, pointSize = 0, flat = 0, colorSum = 0;
+-    uint8_t wideLines = 0, stipple = 0;
++    uint8_t wideLines = 0, stipple = 0, lineStipple = 0;
+     UnitKey units[FixedState::kTextureUnits];
+ 
+     std::string bytes() const {
+@@ -247,7 +256,7 @@ float normalScale(const Mat4& mvInv) {
+         auto put = [&](uint8_t v) { out.push_back(static_cast<char>(v)); };
+         for (uint8_t v : {lighting, twoSide, localViewer, separateSpecular, normalize, rescale, colorMaterialMode,
+                           colorMaterialFace, lights, positional, spot, clipPlanes, fog, fogMode, fogFromCoord, pointSize,
+-                          flat, colorSum, wideLines, stipple})
++                          flat, colorSum, wideLines, stipple, lineStipple})
+             put(v);
+         for (const UnitKey& u : units) {
+             for (uint8_t v : {u.target, u.format, u.shadow, u.mode, u.combineRGB, u.combineAlpha, u.scaleRGB, u.scaleAlpha,
+@@ -412,6 +421,9 @@ Key buildKey(Context& ctx, GLenum mode) {
+     const bool polygons = mode != GL_POINTS && mode != GL_LINES && mode != GL_LINE_STRIP && mode != GL_LINE_LOOP &&
+                           mode != GL_LINES_ADJACENCY && mode != GL_LINE_STRIP_ADJACENCY;
+     k.stipple = f.polygonStipple && polygons && s.polygonMode == GL_FILL;
++    // Line stipple: line primitives drawn as quads (fixedFunctionWideLines sends stippled lines
++    // there at any width), not polygon edges in GL_LINE mode.
++    k.lineStipple = k.wideLines && lineStippled(f);
+     for (int u = 0; u < FixedState::kTextureUnits; ++u) {
+         UnitKey& uk = k.units[u];
+         Texture* tex = unitTexture(ctx, u, uk.target);
+@@ -530,14 +542,20 @@ bool needsNormal(const Key& k) {
+     if (k.fog) s += "out float ff_fogCoord;\n";
+     s += "float ff_pow(float x, float y) { return y == 0.0 ? 1.0 : pow(x, y); }\n";
+     if (k.wideLines) s += "in vec4 wmgl_LinePartner;\nin float wmgl_LineSide;\n";
++    // Line stipple counts window pixels from the segment's first vertex: 0 there and the
++    // segment's length at the other end, interpolated linearly in window space along the quad.
++    if (k.lineStipple) s += "noperspective out float ff_lineDist;\n";
+     s += "void main() {\n";
+     s += "    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n";
+     if (k.wideLines) {
+-        // Offset along the segment's window-space minor axis by half the width.
++        // Offset along the segment's window-space minor axis by half the width. The side's sign
++        // gives the side; its magnitude is 2 at the segment's second vertex (DrawState::drawWideLines).
+         s += "    vec4 ff_other = gl_ModelViewProjectionMatrix * wmgl_LinePartner;\n";
+         s += "    vec2 ff_delta = (ff_other.xy / ff_other.w - gl_Position.xy / gl_Position.w) * wmgl_LineParams.yz;\n";
+-        s += "    vec2 ff_offset = abs(ff_delta.x) >= abs(ff_delta.y) ? vec2(0.0, wmgl_LineSide) : vec2(wmgl_LineSide, 0.0);\n";
++        s += "    float ff_side = sign(wmgl_LineSide);\n";
++        s += "    vec2 ff_offset = abs(ff_delta.x) >= abs(ff_delta.y) ? vec2(0.0, ff_side) : vec2(ff_side, 0.0);\n";
+         s += "    gl_Position.xy += ff_offset * wmgl_LineParams.x / wmgl_LineParams.yz * gl_Position.w;\n";
++        if (k.lineStipple) s += "    ff_lineDist = abs(wmgl_LineSide) > 1.5 ? length(ff_delta) : 0.0;\n";
+     }
+     s += "    vec4 eye = gl_ModelViewMatrix * gl_Vertex;\n";
+     s += "    vec3 eyePos = eye.xyz / eye.w;\n";
+@@ -649,7 +667,14 @@ bool needsNormal(const Key& k) {
+         s += std::string("uniform ") + samplerType(k.units[u]) + " ff_tex" + str(u) + ";\n";
+     }
+     if (k.fog) s += "in float ff_fogCoord;\n";
++    if (k.lineStipple) s += "noperspective in float ff_lineDist;\n";
+     s += "void main() {\n";
++    if (k.lineStipple) {
++        // Bit floor(distance / factor) mod 16 of the pattern decides (GL 3.3 compatibility 3.5.2).
++        s += "    uint ff_ls = uint(wmgl_LineParams.w);\n";
++        s += "    uint ff_bit = uint(ff_lineDist / float(ff_ls >> 16u)) & 15u;\n";
++        s += "    if (((ff_ls >> ff_bit) & 1u) == 0u) discard;\n";
++    }
+     if (k.stipple) {
+         s += "    uvec2 ff_p = uvec2(gl_FragCoord.xy) % 32u;\n";
+         s += "    if (((wmgl_Stipple[ff_p.y >> 2u][ff_p.y & 3u] >> ff_p.x) & 1u) == 0u) discard;\n";
+@@ -797,6 +822,7 @@ void fixedFunctionStage(Context& ctx, GLenum mode, bool vertex, const FixedStage
+     if (vertex) {
+         k = full;
+         k.stipple = 0;
++        k.lineStipple = 0;  // with an ARB program on either side, the two stages could disagree
+         k.fogMode = 0;
+         for (int u = 0; u < FixedState::kTextureUnits; ++u) {
+             UnitKey& uk = k.units[u];
+@@ -837,7 +863,11 @@ bool fixedFunctionTwoSided(Context& ctx, GLenum mode) {
+ 
+ bool fixedFunctionWideLines(Context& ctx, GLenum mode) {
+     const ContextState& s = ctx.state;
+-    if (!ctx.isCompat() || s.program || s.programPipeline || std::clamp(s.lineWidth, 1.0f, kMaxLineWidth) <= 1.0f) return false;
++    // Stippled lines are drawn as quads at any width: each vertex then knows the other end of
++    // its segment, so the pattern can start at the segment's first vertex.
++    if (!ctx.isCompat() || s.program || s.programPipeline ||
++        (std::clamp(s.lineWidth, 1.0f, kMaxLineWidth) <= 1.0f && !lineStippled(s.fixed)))
++        return false;
+     if (arbVertexProgramActive(ctx)) return false;  // a vertex program draws lines one pixel wide
+     if (mode != GL_LINES && mode != GL_LINE_STRIP && mode != GL_LINE_LOOP) return false;
+     return !(s.transformFeedback && s.transformFeedback->active);  // capture records the line, not its quads
+diff --git a/src/core/draw.mm b/src/core/draw.mm
+index 472f230..a05488b 100644
+--- a/src/core/draw.mm
++++ b/src/core/draw.mm
+@@ -3149,7 +3149,9 @@ void buffer(id<MTLBuffer> buffer, NSUInteger offset, NSUInteger index) {
+     if (segments.empty()) return;
+     // Two triangles per segment, each listing the provoking endpoint first
+     // (Metal flat-shades from a triangle's first vertex). The program offsets
+-    // every vertex by half the width to the side given (fixed_function.mm).
++    // every vertex by half the width to the side given (fixed_function.mm); the
++    // side is doubled at the segment's second vertex, where line stipple counts
++    // the segment's length.
+     const bool last = ctx_.state.provokingVertex == GL_LAST_VERTEX_CONVENTION;
+     std::vector<uint32_t> list, partners;
+     std::vector<float> sides;
+@@ -3157,7 +3159,8 @@ void buffer(id<MTLBuffer> buffer, NSUInteger offset, NSUInteger index) {
+         const uint32_t p = last ? b : a, q = last ? a : b;
+         list.insert(list.end(), {p, p, q, p, q, q});
+         partners.insert(partners.end(), {q, q, p, q, p, p});
+-        sides.insert(sides.end(), {-1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f});
++        const float ps = last ? 2.0f : 1.0f, qs = last ? 1.0f : 2.0f;
++        sides.insert(sides.end(), {-ps, ps, -qs, ps, qs, -qs});
+     }
+     LinkedProgram* current = executable();
+     if (!current) return;
+diff --git a/tests/gpu/compat_tests.cpp b/tests/gpu/compat_tests.cpp
+index dd20bdf..f1d0bf5 100644
+--- a/tests/gpu/compat_tests.cpp
++++ b/tests/gpu/compat_tests.cpp
+@@ -18,7 +18,7 @@
+     X(glEnableClientState) X(glDisableClientState) X(glClientActiveTexture) X(glMultiTexCoord2f)                \
+     X(glPushAttrib) X(glPopAttrib) X(glRasterPos2f) X(glWindowPos2i) X(glBitmap) X(glDrawPixels)                \
+     X(glPixelZoom) X(glIsEnabled) X(glColorMaterial) X(glInterleavedArrays) X(glArrayElement)                  \
+-    X(glFrustum) X(glMultMatrixf) X(glLoadMatrixf) X(glLineWidth) X(glPolygonStipple) X(glGetPolygonStipple) X(glRenderMode) X(glInitNames) X(glPushName) X(glLightf) X(glMaterialf) X(glTexGenf) \
++    X(glFrustum) X(glMultMatrixf) X(glLoadMatrixf) X(glLineWidth) X(glPolygonStipple) X(glLineStipple) X(glGetPolygonStipple) X(glRenderMode) X(glInitNames) X(glPushName) X(glLightf) X(glMaterialf) X(glTexGenf) \
+     X(glGetMaterialfv) X(glGetMaterialiv) X(glGetLightiv) X(glTexEnvf) X(glNormalPointer)
+ 
+ #define WMGL_COMPAT_DECLARE(name) static PFN_##name name;
+@@ -714,6 +714,65 @@ COMPAT_TEST(compat_wide_lines) {
+     CHECK_GL();
+ }
+ 
++COMPAT_TEST(compat_line_stipple) {
++    // 0x00ff: the first 8 pixels of every 16 along the line are drawn, counted from the
++    // segment's first vertex (pixel centres at x + 0.5 lie 0.5, 1.5, ... from x = 0).
++    clear();
++    pixelProjection();
++    glLineStipple(1, 0x00ff);
++    glEnable(GL_LINE_STIPPLE);
++    glColor3f(1, 0, 0);
++    glBegin(GL_LINES);
++    glVertex2f(0, 32.5f);
++    glVertex2f(64, 32.5f);
++    glEnd();
++    CHECK(pixel(3, 32, kRed));
++    CHECK(pixel(12, 32, kBlack));
++    CHECK(pixel(20, 32, kRed));
++    CHECK(pixel(28, 32, kBlack));
++    // The repeat factor stretches each bit: with 2, pixels 0..15 are drawn, 16..31 are not.
++    clear();
++    glLineStipple(2, 0x00ff);
++    glBegin(GL_LINES);
++    glVertex2f(0, 32.5f);
++    glVertex2f(64, 32.5f);
++    glEnd();
++    CHECK(pixel(12, 32, kRed));
++    CHECK(pixel(20, 32, kBlack));
++    CHECK(pixel(36, 32, kRed));
++    // A y-major segment, drawn downwards: the pattern starts at its first vertex (the top).
++    clear();
++    glLineStipple(1, 0x00ff);
++    glBegin(GL_LINE_STRIP);
++    glVertex2f(16.5f, 64);
++    glVertex2f(16.5f, 0);
++    glEnd();
++    CHECK(pixel(16, 60, kRed));
++    CHECK(pixel(16, 52, kBlack));
++    // Wide lines are drawn as quads; the pattern runs along the segment across its width.
++    clear();
++    glLineWidth(5);
++    glBegin(GL_LINES);
++    glVertex2f(0, 32);
++    glVertex2f(64, 32);
++    glEnd();
++    CHECK(pixel(3, 31, kRed));
++    CHECK(pixel(3, 33, kRed));
++    CHECK(pixel(12, 31, kBlack));
++    CHECK(pixel(12, 33, kBlack));
++    CHECK(pixel(20, 32, kRed));
++    glLineWidth(1);
++    // Disabled, the line is solid again.
++    clear();
++    glDisable(GL_LINE_STIPPLE);
++    glBegin(GL_LINES);
++    glVertex2f(0, 32.5f);
++    glVertex2f(64, 32.5f);
++    glEnd();
++    CHECK(pixel(12, 32, kRed));
++    CHECK_GL();
++}
++
+ COMPAT_TEST(compat_polygon_stipple) {
+     // Rows alternate between all set and all clear.
+     GLubyte mask[128];
