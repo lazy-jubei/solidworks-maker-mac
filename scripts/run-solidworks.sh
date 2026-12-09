@@ -267,6 +267,11 @@ wait_for_session_end() {
   done
 }
 
+# launch-once.py found only a CAD that hung while quitting. A new one would wait on it forever.
+if [[ "${SW_CAD_HUNG:-0}" == 1 ]]; then
+  end_hung_cad
+fi
+
 # A force-quit or a crash can leave CATSTART blocked in a call that never returns. Watch
 # the CAD executable mapped from this prefix so another open SolidWorks session can't
 # arm teardown during sign-in or delay it after this session has exited.
