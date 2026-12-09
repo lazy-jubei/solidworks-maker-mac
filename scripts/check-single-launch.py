@@ -30,6 +30,10 @@ if [[ "$1" == *WinInput.exe ]]; then
     exit 0
 fi
 [[ "$1" == *ConfirmDialog.exe || "$1" == *WebViewWindow.exe ]] && exit 0
+if [[ "$2" == --end-hung ]]; then
+    print end-hung >> "$SINGLE_TEST_CALLS"
+    exit 0
+fi
 print probe >> "$SINGLE_TEST_CALLS"
 if [[ "$SINGLE_TEST_STATUS" == stall ]]; then
     # A pending macOS privacy prompt holds Wine's first file access until someone answers it.
@@ -82,6 +86,12 @@ for _ in {1..300}; do sleep .1; done
     failed = subprocess.run(command, env=env, capture_output=True, text=True, timeout=10)
     assert failed.returncode != 0 and 'refusing a duplicate' in failed.stderr
     assert calls.read_text().splitlines() == ['probe']
+    calls.unlink()
+    # Only a CAD that hung while quitting is left: end it, then start a new one.
+    env['SINGLE_TEST_STATUS'] = '3'
+    hung = subprocess.run(command, env=env, input='x', capture_output=True, text=True, timeout=10)
+    assert hung.returncode == 37 and calls.read_text().splitlines() == ['probe', 'end-hung', 'runner'], (
+        hung.stderr, calls.read_text())
     calls.unlink()
     # A stalled probe shows the permission notice, keeps waiting, and dismisses it once Wine
     # carries on. One that never finishes is still refused, without leaving the notice up.

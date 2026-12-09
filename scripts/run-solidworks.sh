@@ -209,6 +209,16 @@ cad_running_in_prefix() {
   exe_running_in_prefix 'sldworks[.]exe' sldworks.exe
 }
 
+# SolidWorks can hang while quitting: its window is gone, but the process stays and stops
+# answering. It still holds SldWorks.Application, so the next launch would wait on it forever,
+# and this session would never end. End that process only (see ExistingCad.cs); the rest of the
+# session then ends as after any quit.
+CAD_PROBE="${SW_CAD_PROBE:-${VOL:-}/tools/ExistingCad.exe}"
+end_hung_cad() {
+  [[ -f "$CAD_PROBE" ]] || return 0
+  WINEDEBUG=-all wine "$CAD_PROBE" --end-hung >> "$LOG_DIR/solidworks-run.log" 2>&1
+}
+
 # The launcher's "Update" button hands over to SWXDesktopUpdate.exe and exits. That downloads
 # the hotfix through the 3DEXPERIENCE Launcher, which runs setup_noUAC.exe; the updater can exit
 # before it finishes. setup_noUAC.exe stays until the install is done, so msiexec.exe is not
@@ -226,10 +236,14 @@ updater_running_in_prefix() {
 # launch lock is freed.
 # The Mac app relaunches after a click on its icon while "closing" exists (see MacLauncher.swift).
 wait_for_session_end() {
-  local quiet=0 started=$SECONDS cad_seen="${1:-0}" updater_seen=0 grace updating pause
+  local quiet=0 started=$SECONDS cad_seen="${1:-0}" updater_seen=0 grace updating pause probed=$SECONDS
   while true; do
     updating=0 pause=1
     if updater_running_in_prefix; then updating=1 updater_seen=1 quiet=0; fi
+    if (( SECONDS - probed >= ${SW_CAD_PROBE_INTERVAL:-15} )) && cad_running_in_prefix; then
+      probed=$SECONDS cad_seen=1
+      end_hung_cad
+    fi
     if cad_running_in_prefix; then
       cad_seen=1 quiet=0 started=$SECONDS pause=2
       [[ -z "${SW_LAUNCHER_CLOSING:-}" ]] || rm -f -- "$SW_LAUNCHER_CLOSING"
