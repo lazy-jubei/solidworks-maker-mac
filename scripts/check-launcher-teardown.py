@@ -34,7 +34,7 @@ export PATH="$ROOT:$PATH"
 if [[ "$TEST_CASE" == watchdog ]] && mkdir "$TEST_ROOT/seen" 2>/dev/null; then
     print 778
 fi
-if [[ "$TEST_CASE" == detached && ! -f "$TEST_ROOT/release-cad" ]]; then
+if [[ "$TEST_CASE" == detached || "$TEST_CASE" == hung ]] && [[ ! -f "$TEST_ROOT/release-cad" ]]; then
     print 778
 fi
 [[ ! -f "$TEST_ROOT/release-foreign" ]] || exit 1
@@ -88,8 +88,15 @@ case "$1:$2" in
             exit 1
         fi
         ;;
+    *ExistingCad.exe:--end-hung)
+        # CAD hung without a window; ending it is all that lets the session end.
+        [[ "$TEST_CASE" == hung ]] || exit 2
+        print end-hung >> "$TEST_ROOT/calls"
+        touch "$TEST_ROOT/release-cad"
+        exit 0
+        ;;
     *CATSTART.exe:*)
-        if [[ "$TEST_CASE" == detached ]]; then
+        if [[ "$TEST_CASE" == detached || "$TEST_CASE" == hung ]]; then
             touch "$TEST_ROOT/catstart-returned"
             exit 0
         fi
@@ -140,7 +147,9 @@ esac
         (root / name).chmod(0o755)
     env = dict(os.environ, TEST_ROOT=str(root), SW_TENANT='fixture',
                SW_SHUTDOWN_GRACE='3', SW_SESSION_GRACE='2',
-               SW_PERMISSION_NOTICE_DELAY='1')
+               SW_PERMISSION_NOTICE_DELAY='1', SW_CAD_PROBE=str(root / 'ExistingCad.exe'),
+               SW_CAD_PROBE_INTERVAL='0')
+    (root / 'ExistingCad.exe').touch()
     runtime = root / 'runtime with spaces'
     result = subprocess.run([sys.executable, str(scanner), str(root / 'identity prefix'), str(runtime)],
                             env=dict(env, TEST_CASE='identity', PATH=f"{root}{os.pathsep}{env['PATH']}"),
@@ -150,7 +159,9 @@ esac
     service = r'C:\Program Files\Dassault Systemes\Visualize\SWVisualize.Queue.Server.exe'
     cases = [('watchdog', '', ['wait', 'stop']), ('launcher', '', ['wait', 'stop']), ('detached', '', ['wait', 'stop']),
              ('detached', service, ['stop', 'wait']),
-             ('detached', service + '\n' + r'C:\windows\regedit.exe', ['wait', 'stop'])]
+             ('detached', service + '\n' + r'C:\windows\regedit.exe', ['wait', 'stop']),
+             # A CAD that hung while quitting is ended; then the session ends as after a quit.
+             ('hung', service, ['end-hung', 'stop', 'wait'])]
     for number, (test_case, leftovers, expected_calls) in enumerate(cases):
         session = root / f'{number}-{test_case}'
         session.mkdir()
@@ -180,12 +191,12 @@ exit 1
                         # CAD is still running, so a click on the app must not start another.
                         assert not (session / 'closing').exists()
                         (root / 'release-cad').touch()
-                    assert result.wait(timeout=16) == (0 if test_case == 'detached' else 37)
+                    assert result.wait(timeout=16) == (0 if test_case in ('detached', 'hung') else 37)
                 finally:
                     if result.poll() is None:
                         result.kill()
             assert monitor.wait(timeout=2) == 0
-        if test_case == 'detached':
+        if test_case in ('detached', 'hung'):
             assert (session / 'closing').exists()
         assert not list((root / 'logs').glob('.container-teardown.*'))
         assert (root / 'scanned').exists()
@@ -196,10 +207,10 @@ exit 1
                 break
             time.sleep(.05)
         assert (root / 'notice-dismissed').exists() == (test_case == 'launcher'), test_case
-        assert (root / 'calls').read_text().splitlines() == expected_calls, (
-            test_case, (root / 'calls').read_text())
+        calls = (root / 'calls').read_text() if (root / 'calls').exists() else ''
+        assert calls.splitlines() == expected_calls, (test_case, calls)
         for name in ['calls', 'waiter', 'stopped', 'checked-foreign', 'release-foreign', 'scanned',
                      'notice', 'notice-dismissed', 'seen', 'release-cad', 'catstart-returned']:
             path = root / name
             path.rmdir() if path.is_dir() else path.unlink(missing_ok=True)
-    print('A stalled wineboot showed and then dismissed the permission notice. The watchdog, launcher failure and detached CAD exit paths each stopped the monitor before draining the correct prefix through native wineserver.')
+    print('A stalled wineboot showed and then dismissed the permission notice. The watchdog, launcher failure and detached CAD exit paths each stopped the monitor before draining the correct prefix through native wineserver. A CAD that hung while quitting was ended, and the session ended with it.')

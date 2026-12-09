@@ -56,7 +56,11 @@ def launch(tools, runner):
         status = run_probe(probe_path)
         if status == 0:
             return 0
-        if status != 2:
+        # 3: only a CAD that hung while quitting is left. It still holds SldWorks.Application, so
+        # a new CAD would wait on it forever: end that process only, and start a new one.
+        if status == 3 and subprocess.call(['wine', str(probe_path), '--end-hung']) not in (0, 2):
+            sys.exit('Could not end the SOLIDWORKS process that hung while quitting.')
+        if status not in (2, 3):
             sys.exit('Could not check the existing CAD session; refusing a duplicate launch.')
         with TemporaryDirectory(prefix='.solidworks-signin-', dir=prefix) as session:
             env = dict(os.environ, SW_SIGNIN_SESSION=session, SW_SIGNIN_OWNER=str(os.getpid()))
