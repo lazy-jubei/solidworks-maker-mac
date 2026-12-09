@@ -4,6 +4,8 @@ set -eu
 case "${1:-}" in ''|--test) ;; *) print -u2 'usage: 09-mac-launcher.sh [--test]'; exit 2;; esac
 python3 - "${1:-}" "${0:A:h}" <<'PY'
 from pathlib import Path
+import importlib.util
+import os
 import plistlib
 import shlex
 import subprocess
@@ -93,8 +95,34 @@ code = code.replace('@FRESH@', fresh_config if fresh else '')
 (app/'Contents/Resources/launch.sh').write_text(code)
 subprocess.run(['/usr/bin/xcrun', 'swiftc', '-O', str(scripts/'tools/MacLauncher.swift'),
                 '-o', str(mac/'launch')], check=True)
+# The icon is SOLIDWORKS' own, read from the installed program (it is the vendor's, so it isn't
+# shipped here). Without the disk image mounted, take the copy the Wine-side SolidWorks app keeps
+# outside it, or the icon the earlier build found.
+def installation():
+    # The main installation's: the icon is the same for the test shortcut.
+    environment = dict(os.environ, SW_CONFIG_FILE=str(project / 'config.local.zsh'))
+    result = subprocess.run(['/bin/zsh', '-c', 'source "$1/env.sh" && print -r -- "$WINEPREFIX" && print -r -- "$WINE_APP"',
+                             'env', str(scripts)], env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    lines = result.stdout.splitlines()
+    return [Path(line) for line in lines] if result.returncode == 0 and len(lines) == 2 and all(lines) else [None, None]
+
+
+icon_file = app / 'Contents/Resources/AppIcon.icns'
+spec = importlib.util.spec_from_file_location('named_app', scripts / 'tools/named-app.py')
+named_app = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(named_app)
+prefix, wine_app = installation()
+if not (prefix and named_app.icon(prefix, icon_file)):
+    copies = [destination / 'Contents/Resources/AppIcon.icns'] if is_ours(destination) else []
+    if wine_app:
+        copies.insert(0, wine_app / 'Contents/Resources/wine/lib/wine/x86_64-unix' / named_app.FOLDER /
+                      (named_app.NAME + '.app') / 'Contents/Resources/AppIcon.icns')
+    copy = next((path for path in copies if path.is_file()), None)
+    if copy:
+        icon_file.write_bytes(copy.read_bytes())
+icon = {'CFBundleIconFile': 'AppIcon.icns'} if icon_file.is_file() else {}
 with (app/'Contents/Info.plist').open('wb') as out:
-    plistlib.dump({'CFBundleExecutable':'launch',
+    plistlib.dump({**icon, 'CFBundleExecutable':'launch',
                   'CFBundleIdentifier':identifier,
                   'CFBundleName':name, 'CFBundleDisplayName':name,
                   'CFBundlePackageType':'APPL', 'CFBundleVersion':'3',
