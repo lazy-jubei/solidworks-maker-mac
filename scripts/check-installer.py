@@ -225,8 +225,9 @@ fi
 
     # Window mode: the installer window talks to the script over stdin/stderr. A fake window
     # answers each prompt; the dashboard browser is closed once SOLIDWORKS is installed.
-    executable(scripts / 'open-dashboard.sh', 'print -r -- "browser:$1" >> "$INSTALL_TEST_CALLS"\n'
-               'trap \'print browser-closed >> "$INSTALL_TEST_CALLS"; exit 0\' TERM\n'
+    # Trap TERM before reporting the browser: a quit can follow the report at once.
+    executable(scripts / 'open-dashboard.sh', 'trap \'print browser-closed >> "$INSTALL_TEST_CALLS"; exit 0\' TERM\n'
+               'print -r -- "browser:$1" >> "$INSTALL_TEST_CALLS"\n'
                'while true; do sleep 0.1; done\n')
 
     window_process = [None]
