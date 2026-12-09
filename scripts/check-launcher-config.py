@@ -23,7 +23,8 @@ with TemporaryDirectory(prefix='sw-launcher-config-') as temporary:
     scripts=project/'scripts'
     for name in ('env.sh','run-solidworks.sh','10-fresh-signin.sh','tools/signin-monitor.py','tools/launch-once.py',
                  'tools/MacLauncher.swift','tools/intel-renderer.py','tools/container-processes.py','tools/permission-notice.sh',
-                 'tools/ConfirmDialog.cs','tools/WebViewWindow.cs','tools/WinInput.cs','tools/ExistingCad.cs','tools/sign-app.zsh'):
+                 'tools/ConfirmDialog.cs','tools/WebViewWindow.cs','tools/WinInput.cs','tools/ExistingCad.cs','tools/sign-app.zsh',
+                 'tools/named-app.py','tools/exe-icon.py'):
         target=scripts/name;target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(root/'scripts'/name,target)
     main_volume=temporary/'main volume'
@@ -52,6 +53,15 @@ with TemporaryDirectory(prefix='sw-launcher-config-') as temporary:
 
     assert sorted(p.name for p in old_app.parent.iterdir())==['SolidWorks Fresh (Wine).app','SolidWorks Fresh.app','SolidWorks.app']
     assert plistlib.loads((apps['']/'Contents/Info.plist').read_bytes())['LSUIElement'] is True
+    # No SOLIDWORKS installed to take the icon from: no icon, rather than a broken one.
+    assert 'CFBundleIconFile' not in plistlib.loads((apps['']/'Contents/Info.plist').read_bytes())
+    # A rebuild without the disk image mounted keeps the icon an earlier build found.
+    earlier_icon=apps['']/'Contents/Resources/AppIcon.icns'
+    earlier_icon.write_bytes(b'icns fixture')
+    with patch('pathlib.Path.home',return_value=temporary/'home'),patch.object(sys,'argv',['builder','',str(scripts)]),contextlib.redirect_stdout(io.StringIO()):
+        exec(compile(code,str(builder),'exec'),{'__name__':'__main__'})
+    assert earlier_icon.read_bytes()==b'icns fixture'
+    assert plistlib.loads((apps['']/'Contents/Info.plist').read_bytes())['CFBundleIconFile']=='AppIcon.icns'
     shutil.rmtree(other)
     occupied=temporary/'occupied'
     (occupied/'Applications/SolidWorks.app/Contents').mkdir(parents=True)
