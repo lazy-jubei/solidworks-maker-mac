@@ -123,15 +123,10 @@ install_clr_loader() {
 echo "=== create prefix $(date +%T)"
 wine wineboot -i > "$LOG/prefix-create.log" 2>&1
 wineserver -w
-fonts_pid=''
-trap 'rc=$?; if [[ -n "$fonts_pid" ]]; then kill "$fonts_pid" 2>/dev/null || true; fi; exit $rc' EXIT
-run_verb corefonts &
-fonts_pid=$!
 run_verb vcrun2022
 install_dotnet
 run_verb msxml6
-wait "$fonts_pid" || exit $?
-fonts_pid=''
+run_verb corefonts
 wineserver -w
 run_verb win11
 wineserver -w
