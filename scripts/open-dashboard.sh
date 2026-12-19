@@ -7,23 +7,23 @@
 # Usage: open-dashboard.sh <dashboard url>
 set -eu
 source "${0:A:h}/env.sh"
-CFT_VERSION="161.0.8212.0"
+CFT_VERSION="162.0.8222.0"
 # Select the native browser even if this script runs under Rosetta on Apple Silicon.
 if [[ "$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then
   CFT_PLATFORM=mac-arm64
-  CFT_SHA=b983d48b91f2cf2c6986990111666a75be80d8b22fabe40eecdf7d8c069b3114
+  CFT_SHA=5d7219ce1f09b03a20d68fcb61642e6862d03793b2497d3c39e40bfadcbc8ab2
 else
   case "$(uname -m)" in
     x86_64)
       CFT_PLATFORM=mac-x64
-      CFT_SHA=99d889f0ef045f456ff7e8818520d8f0417b059d191703009daecde75464fd78 ;;
+      CFT_SHA=1d238d5497d65801f17c0f4d524a1e1815b3d71a437f7bd0672d099fbacf3475 ;;
     *) print -u2 'The dashboard browser requires an Intel or Apple Silicon Mac.'; exit 1 ;;
   esac
 fi
 D="$SW_LOCAL_SUPPORT/browser.noindex/$CFT_VERSION"
 ZIP="$CACHE/chrome-for-testing/$CFT_VERSION/chrome-$CFT_PLATFORM.zip"
 APP="$D/chrome-$CFT_PLATFORM/Google Chrome for Testing.app"
-UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Safari/537.36'
+UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/162.0.0.0 Safari/537.36'
 if [[ ! -x "$APP/Contents/MacOS/Google Chrome for Testing" ]]; then
   mkdir -p "$D"
   staging="$(mktemp -d "$D/unpack.XXXXXXXX")"
