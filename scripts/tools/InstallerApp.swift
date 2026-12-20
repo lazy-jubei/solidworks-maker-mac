@@ -94,7 +94,19 @@ final class Installer: ObservableObject {
     @Published var log: [LogLine] = []
     @Published var showTerminal = false
     @Published var field = ""
-    @Published var msiFound = false
+    // Computed from the field, not stored: a stored flag updated only on submit or by the
+    // poll could stay stale after the field changed, leaving Continue disabled on a
+    // valid downloaded .msi. A download appearing while the field is unchanged is
+    // still picked up, because the view re-renders on the poll.
+    var msiFound: Bool {
+        let path = (field as NSString).expandingTildeInPath
+        var directory: ObjCBool = false
+        return path.lowercased().hasSuffix(".msi")
+            && FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue
+    }
+    // Bumped by the poll on the MSI page so the view re-evaluates the computed
+    // msiFound when a download lands at the already-shown default path.
+    @Published var msiTick = 0
     @Published var waitFound = false
     @Published var chromeRunning = false
     @Published var updating = false
@@ -263,7 +275,6 @@ final class Installer: ObservableObject {
         case "msi":
             field = at(1)
             page = .msi(text: at(2), browser: at(3) == "browser")
-            checkMSI()
         case "failed":
             failedStage = at(1)
         case "finished":
@@ -324,13 +335,6 @@ final class Installer: ObservableObject {
         _ = bytes.withUnsafeBufferPointer { write(input, $0.baseAddress, $0.count) }
     }
 
-    func checkMSI() {
-        let path = (field as NSString).expandingTildeInPath
-        var directory: ObjCBool = false
-        msiFound = path.lowercased().hasSuffix(".msi")
-            && FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue
-    }
-
     // A message can name a file (the SOLIDWORKS shortcut) that must exist before continuing.
     func checkWait() {
         guard case let .message(_, _, _, waitFor, _) = page else { return }
@@ -376,7 +380,6 @@ final class Installer: ObservableObject {
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         if panel.runModal() == .OK, let url = panel.url {
             field = url.path
-            checkMSI()
         }
     }
 
@@ -650,12 +653,12 @@ struct PageView: View {
                 }
                 .padding(.top, 4)
             case let .msi(text, _):
+                if installer.msiTick >= 0 { EmptyView() }
                 heading("Download the Launcher")
                 paragraph(text)
                 HStack {
                     TextField("Launcher file (.msi)", text: $installer.field)
                         .textFieldStyle(.roundedBorder)
-                        .onSubmit { installer.checkMSI() }
                     Button("Browse…") { installer.browseMSI() }
                 }
                 if installer.msiFound {
@@ -682,7 +685,7 @@ struct PageView: View {
         }
         .onReceive(poll) { _ in
             installer.checkBrowser()
-            if case .msi = installer.page { installer.checkMSI() }
+            if case .msi = installer.page { installer.msiTick += 1 }
             if case .message = installer.page { installer.checkWait() }
         }
     }

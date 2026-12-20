@@ -309,6 +309,11 @@ end run' "$text" "$SW_MAKERS_URL" "$installer_title")"
 # "found", the Launcher was already downloaded and no Chrome window was opened for it.
 installer_choose_msi() {
   local default="${SW_LAUNCHER_MSI:-$HOME/Downloads/3DEXPERIENCELauncher.msi}"
+  # A configured SW_LAUNCHER_MSI that does not exist yet (a fresh install's cache
+  # folder) should not hide a copy already downloaded to Downloads.
+  if [[ -n "${SW_LAUNCHER_MSI:-}" && ! -f "$default" && -f "$HOME/Downloads/3DEXPERIENCELauncher.msi" ]]; then
+    default="$HOME/Downloads/3DEXPERIENCELauncher.msi"
+  fi
   # A reinstall can reuse the copy kept from the last installation.
   local kept="$CACHE/installers/3DEXPERIENCELauncher.msi"
   if [[ -z "${SW_LAUNCHER_MSI:-}" && ! -f "$default" && -f "$kept" ]]; then default="$kept"; fi
