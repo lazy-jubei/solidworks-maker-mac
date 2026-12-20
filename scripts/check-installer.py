@@ -135,6 +135,7 @@ fi
     shutil.copy(root / 'scripts/tools/installer-ui.zsh', tools / 'installer-ui.zsh')
     env['SW_INSTALLER_UI'] = 'terminal'
     # Not this Mac's Downloads folder: whether the Launcher is already there changes the steps.
+    env['HOME'] = str(base / 'home')
     env['SW_LAUNCHER_MSI'] = str(base / 'no downloads/3DEXPERIENCELauncher.msi')
     names = ['04-launcher.sh', '05-webview2.sh', '06-settings.sh', 'install-dxmt.sh',
              'build-signin-tools.sh', 'install-intel-renderer.sh', 'install-named-app.sh', '09-mac-launcher.sh',
@@ -234,7 +235,8 @@ fi
     def run_window(answer, **extra):
         calls.unlink(missing_ok=True)
         window = dict(env, SW_INSTALLER_UI='app', HOME=str(base / 'home'), **extra)
-        window.pop('SW_LAUNCHER_MSI', None)
+        if 'SW_LAUNCHER_MSI' not in extra:
+            window.pop('SW_LAUNCHER_MSI', None)
         window.pop('INSTALL_TEST_FAIL_STAGE', None)
         process = subprocess.Popen(['zsh', str(scripts / 'install-guided.sh')], env=window, text=True,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -304,6 +306,35 @@ fi
     (desktop / 'SOLIDWORKS Design.lnk').unlink()
     code, events = run_window(lambda fields: answers.get(fields[0]))
     assert code == 0 and next(fields for fields in events if fields[0] == 'msi')[1] == str(project / 'cache/installers/3DEXPERIENCELauncher.msi'), events
+    for _ in range(50):
+        if '10-fresh-signin.sh' in calls.read_text():
+            break
+        time.sleep(0.1)
+    # A configured SW_LAUNCHER_MSI that does not exist yet must not hide a
+    # Downloads copy: Chrome is not opened for the download and the picker
+    # defaults to Downloads.
+    downloads = base / 'home' / 'Downloads'
+    downloads.mkdir(parents=True, exist_ok=True)
+    (downloads / '3DEXPERIENCELauncher.msi').touch()
+    (desktop / 'SOLIDWORKS Design.lnk').unlink(missing_ok=True)
+    code, events = run_window(lambda fields: answers.get(fields[0]),
+                              SW_LAUNCHER_MSI=str(base / 'missing-cache/3DEXPERIENCELauncher.msi'))
+    assert code == 0 and 'url' not in [fields[0] for fields in events], events
+    assert next(fields for fields in events if fields[0] == 'msi')[1] == str(downloads / '3DEXPERIENCELauncher.msi'), events
+    for _ in range(50):
+        if '10-fresh-signin.sh' in calls.read_text():
+            break
+        time.sleep(0.1)
+    # A missing custom SW_LAUNCHER_MSI with no Downloads copy still reuses the
+    # copy kept from a previous install instead of showing a missing path.
+    (downloads / '3DEXPERIENCELauncher.msi').unlink()
+    (project / 'cache/installers').mkdir(parents=True, exist_ok=True)
+    (project / 'cache/installers/3DEXPERIENCELauncher.msi').touch()
+    (desktop / 'SOLIDWORKS Design.lnk').unlink(missing_ok=True)
+    code, events = run_window(lambda fields: answers.get(fields[0]),
+                              SW_LAUNCHER_MSI=str(base / 'custom-missing/3DEXPERIENCELauncher.msi'))
+    assert code == 0 and 'url' not in [fields[0] for fields in events], events
+    assert next(fields for fields in events if fields[0] == 'msi')[1] == str(project / 'cache/installers/3DEXPERIENCELauncher.msi'), events
     for _ in range(50):
         if '10-fresh-signin.sh' in calls.read_text():
             break
