@@ -238,7 +238,7 @@ fi
 # downloaded) and at the end to click Install SolidWorks. Setup runs in between without it.
 : > "$ROOT/logs/dashboard-browser.log"
 launcher_found=''
-if [[ -f "${SW_LAUNCHER_MSI:-$HOME/Downloads/3DEXPERIENCELauncher.msi}" || -f "$CACHE/installers/3DEXPERIENCELauncher.msi" ]]; then
+if installer_launcher_msi >/dev/null 2>&1; then
   dashboard="$SW_MAKERS_URL"
   launcher_found=found
 else
