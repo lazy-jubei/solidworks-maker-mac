@@ -304,19 +304,33 @@ end run' "$text" "$SW_MAKERS_URL" "$installer_title")"
   print -r -- "$url"
 }
 
+# installer_launcher_msi: prints the Launcher MSI to use. An existing copy wins,
+# in order: the configured SW_LAUNCHER_MSI, Downloads, then the copy kept from a
+# previous install. With no existing copy it prints the Chrome download
+# location (Downloads) and returns 1, so the picker's field watches where a
+# fresh download actually lands instead of a configured path that may never
+# appear. Both the "already downloaded?" decision and the picker default use
+# this, so they never disagree.
+installer_launcher_msi() {
+  if [[ -n "${SW_LAUNCHER_MSI:-}" && -f "$SW_LAUNCHER_MSI" ]]; then
+    print -r -- "$SW_LAUNCHER_MSI"; return 0
+  fi
+  if [[ -f "$HOME/Downloads/3DEXPERIENCELauncher.msi" ]]; then
+    print -r -- "$HOME/Downloads/3DEXPERIENCELauncher.msi"; return 0
+  fi
+  if [[ -f "$CACHE/installers/3DEXPERIENCELauncher.msi" ]]; then
+    print -r -- "$CACHE/installers/3DEXPERIENCELauncher.msi"; return 0
+  fi
+  print -r -- "$HOME/Downloads/3DEXPERIENCELauncher.msi"
+  return 1
+}
+
 # installer_choose_msi [found]: prints the path of the downloaded Launcher MSI. The field starts
 # at the browser's usual download location; Browse… opens a file picker in Downloads. With
 # "found", the Launcher was already downloaded and no Chrome window was opened for it.
 installer_choose_msi() {
-  local default="${SW_LAUNCHER_MSI:-$HOME/Downloads/3DEXPERIENCELauncher.msi}"
-  # A configured SW_LAUNCHER_MSI that does not exist yet (a fresh install's cache
-  # folder) should not hide a copy already downloaded to Downloads.
-  if [[ -n "${SW_LAUNCHER_MSI:-}" && ! -f "$default" && -f "$HOME/Downloads/3DEXPERIENCELauncher.msi" ]]; then
-    default="$HOME/Downloads/3DEXPERIENCELauncher.msi"
-  fi
-  # A reinstall can reuse the copy kept from the last installation.
-  local kept="$CACHE/installers/3DEXPERIENCELauncher.msi"
-  if [[ -z "${SW_LAUNCHER_MSI:-}" && ! -f "$default" && -f "$kept" ]]; then default="$kept"; fi
+  local default
+  default="$(installer_launcher_msi || true)"
   local text='In the Chrome window, sign in to your SolidWorks Maker account and download the 3DEXPERIENCE Launcher.
 
 When the download is done, click Continue.' browser=browser

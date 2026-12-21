@@ -104,9 +104,6 @@ final class Installer: ObservableObject {
         return path.lowercased().hasSuffix(".msi")
             && FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue
     }
-    // Bumped by the poll on the MSI page so the view re-evaluates the computed
-    // msiFound when a download lands at the already-shown default path.
-    @Published var msiTick = 0
     @Published var waitFound = false
     @Published var chromeRunning = false
     @Published var updating = false
@@ -653,7 +650,6 @@ struct PageView: View {
                 }
                 .padding(.top, 4)
             case let .msi(text, _):
-                if installer.msiTick >= 0 { EmptyView() }
                 heading("Download the Launcher")
                 paragraph(text)
                 HStack {
@@ -685,7 +681,9 @@ struct PageView: View {
         }
         .onReceive(poll) { _ in
             installer.checkBrowser()
-            if case .msi = installer.page { installer.msiTick += 1 }
+            // Re-render so the computed msiFound is re-evaluated when a
+            // download lands at the already-shown default path.
+            if case .msi = installer.page { installer.objectWillChange.send() }
             if case .message = installer.page { installer.checkWait() }
         }
     }
