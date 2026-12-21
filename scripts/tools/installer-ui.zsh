@@ -306,9 +306,11 @@ end run' "$text" "$SW_MAKERS_URL" "$installer_title")"
 
 # installer_launcher_msi: prints the Launcher MSI to use. An existing copy wins,
 # in order: the configured SW_LAUNCHER_MSI, Downloads, then the copy kept from a
-# previous install. With no existing copy it prints where a download should land
-# (the configured path, else Downloads) and returns 1. Both the "already
-# downloaded?" decision and the picker default use this, so they never disagree.
+# previous install. With no existing copy it prints the Chrome download
+# location (Downloads) and returns 1, so the picker's field watches where a
+# fresh download actually lands instead of a configured path that may never
+# appear. Both the "already downloaded?" decision and the picker default use
+# this, so they never disagree.
 installer_launcher_msi() {
   if [[ -n "${SW_LAUNCHER_MSI:-}" && -f "$SW_LAUNCHER_MSI" ]]; then
     print -r -- "$SW_LAUNCHER_MSI"; return 0
@@ -319,7 +321,7 @@ installer_launcher_msi() {
   if [[ -f "$CACHE/installers/3DEXPERIENCELauncher.msi" ]]; then
     print -r -- "$CACHE/installers/3DEXPERIENCELauncher.msi"; return 0
   fi
-  print -r -- "${SW_LAUNCHER_MSI:-$HOME/Downloads/3DEXPERIENCELauncher.msi}"
+  print -r -- "$HOME/Downloads/3DEXPERIENCELauncher.msi"
   return 1
 }
 
