@@ -84,7 +84,16 @@ window_geometry() {
   local parts=(${=geometry})
   print -r -- "--window-position=$parts[1],$parts[2]" "--window-size=$parts[3],$parts[4]"
 }
-"$APP/Contents/MacOS/Google Chrome for Testing" --use-mock-keychain --no-first-run --no-default-browser-check \
-  --user-data-dir="$PROFILE" --user-agent="$UA" --load-extension="$extensions" ${=$(window_geometry)} "$1" &
-browser=$!
-wait "$browser"
+# Launch through `open -g` so the browser does not come to the foreground and
+# steal the user's active window; the window still opens on the main display.
+open -g -a "$APP" --args --use-mock-keychain --no-first-run --no-default-browser-check \
+  --user-data-dir="$PROFILE" --user-agent="$UA" --load-extension="$extensions" ${=$(window_geometry)} "$1"
+# `open` returns at once, so find Chrome's main process (helpers lack --user-agent)
+# and watch it: the EXIT trap above closes it when this script stops.
+for _ in {1..100}; do
+  browser="$(pgrep -f -- "--user-data-dir=$PROFILE --user-agent=" | head -1)"
+  [[ -n "$browser" ]] && break
+  sleep 0.1
+done
+[[ -n "$browser" ]] || { print -u2 'Chrome did not start'; exit 1; }
+while kill -0 "$browser" 2>/dev/null; do sleep 0.5; done
